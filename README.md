@@ -15,6 +15,10 @@
   <img alt="Status" src="https://img.shields.io/badge/status-early%20development-FFD479?style=flat-square">
 </p>
 
+<p align="center">
+  <b>Official website: <a href="https://splitshell.app">splitshell.app</a></b>
+</p>
+
 ---
 
 ## What it is
@@ -101,6 +105,26 @@ script blocks and bash expansions.
 > multi-line commands with **Run** from *Saved commands*, or write them on a single line
 > (e.g. `foreach ($i in 1..10) { $i; Start-Sleep 1 }`).
 
+## Install
+
+> A **Windows installer is coming soon**. Until then, pick one of these two ways.
+
+### Download the latest release
+
+1. Download `SplitShell-<version>-windows-x64.zip` from the
+   [latest GitHub release](https://github.com/SplitShell/SplitShell/releases/latest)
+   (also linked from [splitshell.app](https://splitshell.app)).
+2. Unzip it in any folder you like.
+3. Run `SplitShell.exe`. To launch it like any other app, create a shortcut to it
+   (desktop or Start menu) or pin it to the taskbar.
+
+No setup needed: the Visual C++ runtime files are already in the ZIP. Keep `SplitShell.exe` next to its DLLs
+and its `data/` folder, and move the whole folder if you want it somewhere else.
+
+### Clone and build
+
+Clone the repository and run or build it with Flutter, as described in [Getting started](#getting-started).
+
 ## Getting started
 
 ### Requirements
@@ -112,8 +136,8 @@ script blocks and bash expansions.
 ### Run
 
 ```bash
-git clone <this-repo-url>
-cd splitshell
+git clone https://github.com/SplitShell/SplitShell.git
+cd SplitShell/splitshell
 flutter pub get
 flutter run -d windows
 ```
@@ -196,7 +220,7 @@ Don't replace it with the pub.dev version.
 
 - Light theme
 - Linux and macOS testing and packaging
-- Windows installer
+- Windows installer (coming soon)
 
 ## License
 
