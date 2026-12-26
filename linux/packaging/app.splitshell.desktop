@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SplitShell
+Comment=Split terminals and saved commands
+Exec=splitshell
+Icon=splitshell
+Terminal=false
+Categories=Development;Utility;
+StartupWMClass=app.splitshell

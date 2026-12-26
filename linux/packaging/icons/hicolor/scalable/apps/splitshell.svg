@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SplitShell">
+  <title>SplitShell</title>
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#1B2824"/>
+  <g transform="translate(56.8889 56.8889) scale(0.777778)">
+  <path d="M132 40H248A28 28 0 0 1 276 68V252A28 28 0 0 1 248 280H68A28 28 0 0 1 40 252V132A92 92 0 0 1 132 40Z" fill="#FFFFFF"/>
+  <path d="M324 40H380A92 92 0 0 1 472 132V252A28 28 0 0 1 444 280H324A28 28 0 0 1 296 252V68A28 28 0 0 1 324 40Z" fill="#35EE3F"/>
+  <path d="M68 300H444A28 28 0 0 1 472 328V380A92 92 0 0 1 380 472H132A92 92 0 0 1 40 380V328A28 28 0 0 1 68 300Z" fill="#FFFFFF"/>
+  <path d="M126 102L190 160L126 218" fill="none" stroke="#1B2824" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M346 184H422" fill="none" stroke="#FFFFFF" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M186 362Q264 428 342 362" fill="none" stroke="#1B2824" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

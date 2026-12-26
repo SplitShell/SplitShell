@@ -1,0 +1,261 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_pty/flutter_pty.dart';
+import 'package:xterm/xterm.dart';
+
+import 'package:splitshell/services/prompt.services.dart';
+import 'package:splitshell/models/shell.models.dart';
+
+/// Sessione di terminale di un pannello: shell (pty) + buffer del terminale.
+/// Vive fuori dai widget, così sopravvive quando i pannelli si spostano nell'albero.
+class TerminalSession
+{
+	// -------------------------- //
+	// -------------------------- //
+	// ---------- DATA ---------- //
+	// -------------------------- //
+	// -------------------------- //
+
+	final String id;
+	final ShellInfo shell;
+	final String? workingDirectory;
+
+	final terminal = Terminal(maxLines: 10000);
+	final controller = TerminalController();
+	final focusNode = FocusNode();
+
+	/// Cartella corrente, letta dal prompt quando possibile (altrimenti quella di partenza).
+	late final cwd = ValueNotifier<String?>(workingDirectory);
+
+	/// Ultimo comando eseguito nel pannello (letto all'Invio o da "Run").
+	String? lastCommand;
+
+	/// Comando suggerito nell'intestazione dopo la riapertura ("↺ ..."). Null = nessun suggerimento.
+	/// Sparisce appena si esegue un nuovo comando nel pannello.
+	final recallHint = ValueNotifier<String?>(null);
+
+	/// Chiamato quando la shell termina da sola (es. comando `exit`).
+	void Function(int exitCode)? onExit;
+
+	/// Copia automatica del testo selezionato negli appunti.
+	bool copyOnSelect = false;
+
+	Pty? _pty;
+	StreamSubscription<String>? _output;
+	Timer? _copyTimer;
+	Timer? _resizeTimer;
+	Timer? _promptTimer;
+	String? _lastCopied;
+	bool _disposed = false;
+
+	/// Ritardo prima di passare la nuova dimensione alla shell: durante un trascinamento
+	/// la shell riceve solo la dimensione finale (ogni resize le fa ridisegnare il prompt).
+	static const _resizeDelay = Duration(milliseconds: 60);
+
+	/// La cartella si legge dal prompt solo quando l'output si ferma.
+	static const _promptDelay = Duration(milliseconds: 120);
+
+	/// Per capire quando la shell è pronta: primo output ricevuto e ultimo output.
+	final _firstOutput = Completer<void>();
+	DateTime _lastOutput = DateTime.now();
+
+	TerminalSession({required this.id, required this.shell, this.workingDirectory})
+	{
+		controller.addListener(_onSelectionChanged);
+	}
+
+	/// PID della shell, o null se non avviata.
+	int? get pid => _pty?.pid;
+
+	bool get isRunning => _pty != null && !_disposed;
+
+	// ----------------------------- //
+	// ----------------------------- //
+	// ---------- METHODS ---------- //
+	// ----------------------------- //
+	// ----------------------------- //
+
+	void start()
+	{
+		if (_pty != null || _disposed) return;
+
+		final dir = workingDirectory;
+		final Pty pty;
+		try
+		{
+			pty = Pty.start(
+				shell.executable,
+				arguments: shell.arguments,
+				workingDirectory: dir != null && Directory(dir).existsSync() ? dir : null,
+				// flutter_pty copia solo poche variabili: senza tutto l'ambiente PowerShell non parte.
+				environment: Platform.environment,
+				columns: terminal.viewWidth,
+				rows: terminal.viewHeight,
+			);
+		}
+		catch (e)
+		{
+			terminal.write('Could not start ${shell.name}: $e\r\n');
+			return;
+		}
+		_pty = pty;
+
+		_output = pty.output
+			.cast<List<int>>()
+			.transform(const Utf8Decoder(allowMalformed: true))
+			.listen(_onOutput);
+
+		pty.exitCode.then((code)
+		{
+			if (_disposed) return;
+			terminal.write('\r\n[process exited with code $code]\r\n');
+			onExit?.call(code);
+		});
+
+		terminal.onOutput = (data) => pty.write(const Utf8Encoder().convert(data));
+		terminal.onResize = (width, height, pixelWidth, pixelHeight)
+		{
+			_resizeTimer?.cancel();
+			_resizeTimer = Timer(_resizeDelay, ()
+			{
+				if (!_disposed) pty.resize(height, width);
+			});
+		};
+	}
+
+	/// Invia testo alla shell come se fosse digitato.
+	void write(String text)
+	{
+		if (_disposed) return;
+		_pty?.write(const Utf8Encoder().convert(text));
+	}
+
+	/// Scrive [text] nel prompt senza premere Invio (es. Ctrl+K).
+	void insert(String text) => terminal.paste(text);
+
+	/// Esegue [lines] (una riga = un comando) quando la shell è pronta, cioè quando:
+	/// - non arriva output da almeno [idle]
+	/// - la riga del cursore finisce come un prompt (`>`, `$`, `#`, `%`)
+	/// Dopo [timeout] invia comunque.
+	Future<void> runWhenReady(List<String> lines, {Duration idle = const Duration(milliseconds: 300), Duration timeout = const Duration(seconds: 10)}) async
+	{
+		if (lines.isEmpty) return;
+		final deadline = DateTime.now().add(timeout);
+
+		await _firstOutput.future.timeout(timeout, onTimeout: () {});
+		while (DateTime.now().isBefore(deadline) && !_disposed)
+		{
+			final quiet = DateTime.now().difference(_lastOutput);
+			if (quiet >= idle && PromptParser.looksLikePrompt(_cursorLine())) break;
+			await Future<void>.delayed(quiet >= idle ? const Duration(milliseconds: 100) : idle - quiet);
+		}
+
+		// \r = tasto Invio.
+		write('${lines.join('\r')}\r');
+	}
+
+	/// Comando che sta per essere eseguito con Invio, letto dallo schermo:
+	/// la riga del prompt (anche se va a capo) fino al cursore, senza il prompt.
+	/// Null se la riga non è un prompt della shell (es. dentro un altro programma).
+	/// Si legge solo fino al cursore per non includere i suggerimenti grigi di PowerShell 7.
+	String? readPromptCommand()
+	{
+		final buffer = terminal.buffer;
+		final y = buffer.absoluteCursorY;
+		if (y < 0 || y >= buffer.lines.length) return null;
+
+		final text = StringBuffer();
+		var start = y;
+		while (start > 0 && buffer.lines[start].isWrapped) start--;
+		for (var i = start; i < y; i++) text.write(buffer.lines[i].getText());
+		text.write(buffer.lines[y].getText(0, buffer.cursorX));
+
+		return PromptParser.commandFromPrompt(text.toString());
+	}
+
+	/// Registra un comando eseguito: diventa l'ultimo comando e toglie il suggerimento.
+	void recordCommand(String command)
+	{
+		lastCommand = command;
+		recallHint.value = null;
+	}
+
+	/// Termina subito la shell. Controller e focus vengono liberati dopo il frame,
+	/// quando il widget del terminale è già stato rimosso.
+	void dispose()
+	{
+		if (_disposed) return;
+		_disposed = true;
+		onExit = null;
+		_copyTimer?.cancel();
+		_resizeTimer?.cancel();
+		_promptTimer?.cancel();
+		_output?.cancel();
+		_pty?.kill();
+
+		SchedulerBinding.instance.addPostFrameCallback((_)
+		{
+			controller.removeListener(_onSelectionChanged);
+			controller.dispose();
+			focusNode.dispose();
+			cwd.dispose();
+			recallHint.dispose();
+		});
+	}
+
+	// --------------------------- //
+	// --------------------------- //
+	// ---------- UTILS ---------- //
+	// --------------------------- //
+	// --------------------------- //
+
+	void _onOutput(String data)
+	{
+		terminal.write(data);
+		_lastOutput = DateTime.now();
+		if (!_firstOutput.isCompleted) _firstOutput.complete();
+
+		_promptTimer?.cancel();
+		_promptTimer = Timer(_promptDelay, _readCwd);
+	}
+
+	void _readCwd()
+	{
+		if (_disposed) return;
+		final dir = PromptParser.cwdFromPrompt(_cursorLine(), _previousLine());
+		if (dir != null && dir != cwd.value) cwd.value = dir;
+	}
+
+	String _cursorLine() => terminal.buffer.currentLine.getText().trimRight();
+
+	String _previousLine()
+	{
+		final y = terminal.buffer.absoluteCursorY;
+		if (y <= 0) return '';
+		return terminal.buffer.lines[y - 1].getText().trimRight();
+	}
+
+	void _onSelectionChanged()
+	{
+		if (!copyOnSelect) return;
+		_copyTimer?.cancel();
+		final selection = controller.selection;
+		if (selection == null) return;
+
+		// Copia quando la selezione smette di cambiare (fine del trascinamento).
+		_copyTimer = Timer(const Duration(milliseconds: 300), ()
+		{
+			final current = controller.selection;
+			if (current == null || _disposed) return;
+			final text = terminal.buffer.getText(current);
+			if (text.isEmpty || text == _lastCopied) return;
+			_lastCopied = text;
+			Clipboard.setData(ClipboardData(text: text));
+		});
+	}
+}

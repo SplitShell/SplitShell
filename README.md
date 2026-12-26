@@ -1,0 +1,204 @@
+<p align="center">
+  <img src="assets/app/logo.png" width="96" alt="SplitShell logo">
+</p>
+
+<h1 align="center">SplitShell</h1>
+
+<p align="center">
+  Split terminals, tmux-style sessions and reusable commands with parameters,<br>
+  in one desktop app built with Flutter.
+</p>
+
+<p align="center">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-35EE3F?style=flat-square">
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47-1B2824?style=flat-square&logo=flutter">
+  <img alt="Status" src="https://img.shields.io/badge/status-early%20development-FFD479?style=flat-square">
+</p>
+
+---
+
+## What it is
+
+SplitShell is a terminal workspace for people who juggle many shells at once.
+
+- **Sessions → windows → panes**, like tmux: group your work by project, keep several
+  windows (tabs) per session and split each window into as many panes as you need.
+- **Saved commands**: store the commands you type every day, organise them in
+  collections and turn the variable parts into parameters (`{{branch}}`, `{{port}}`…).
+  Run them with a form instead of retyping them.
+- **Always there**: closing the window keeps everything running in the notification area.
+  Sessions, windows and panes are restored the next time you open the app.
+
+## Features
+
+### Sessions
+- Any number of sessions, each with its own windows and split panes.
+- Windows are listed in the status bar at the bottom, tmux style.
+- Drag sessions and windows (in the sidebar or the status bar) to reorder them.
+- Split right / down, resize by dragging the gap between panes, move focus with the keyboard.
+- **Focus mode** (`F11` or `Ctrl+B` then `f`): hides everything but the terminals. Move the mouse
+  to the top or bottom edge of the window to bring back the title bar or the status bar.
+- Each pane shows its shell and current folder (read from the prompt of PowerShell, cmd and Git Bash).
+- Pick a different shell for a single pane from its header.
+- Layout and working folders are restored on start; shells start again from scratch.
+- Each restored pane suggests its **last command** in its header (`↺ npm run dev`): click it, or
+  press `Ctrl+B` then `r`, to put it back in the prompt without running it. Can be turned off
+  in Settings (this also deletes the saved commands).
+- Stopped sessions don't run any process until you open them.
+
+### Saved commands
+- Collections, search, and a **Use / Edit** view for every command.
+- Parameters with a label, a type (**text, number, choice, folder**) and a default value.
+- Live preview of the final command before running it.
+- Run in the **active pane**, a **new pane** or a **new window**, with the shell you choose per command.
+- `Ctrl+K` inserts a saved command into the active pane, without running it.
+
+### Desktop integration
+- Custom title bar, bundled fonts (Quicksand and JetBrains Mono).
+- Dark, light or system theme, with a custom accent color (one click to go back to the default green).
+- Closes to the notification area; quit from the tray icon menu.
+- One instance per machine: launching it again brings the running one to the front.
+- Optional start with Windows (starts hidden in the notification area).
+- Asks for confirmation before quitting if a command is still running.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl+B` then `%` | Split right |
+| `Ctrl+B` then `"` | Split down |
+| `Ctrl+B` then `c` | New window |
+| `Ctrl+B` then `x` | Close pane |
+| `Ctrl+B` then `n` / `p` / `1`…`9` | Next / previous / numbered window |
+| `Ctrl+B` then arrows | Move between panes |
+| `Ctrl+B` then `d` | Detach (hide the window, sessions keep running) |
+| `F11` or `Ctrl+B` then `f` | Focus mode (only the terminals) |
+| `Ctrl+B` then `r` | Insert the last command suggested in the pane header |
+| `Ctrl+B` `Ctrl+B` | Send `Ctrl+B` to the shell |
+| `Ctrl+K` | Insert a saved command |
+| `Ctrl+Shift+E` / `Ctrl+Shift+O` | Split right / down |
+| `Ctrl+Shift+W` | Close pane |
+| `Alt+arrows` | Move between panes |
+| `Ctrl+Shift+C` / `Ctrl+V` | Copy / paste (right click works too) |
+
+## Saved command syntax
+
+Write a name between double braces to create a parameter:
+
+```text
+git switch -c {{type}}/{{name}} && git push -u origin HEAD
+```
+
+Each parameter gets a field when you run the command. Multi-line commands run one line
+after the other. Double braces are used on purpose: single braces clash with PowerShell
+script blocks and bash expansions.
+
+> **Multi-line commands and `Ctrl+K`**
+> `Ctrl+K` pastes the command into the prompt without running it. Shells with *bracketed
+> paste* (PowerShell 7, Git Bash, WSL) keep a multi-line command together in the prompt.
+> **Windows PowerShell 5.1** and **cmd** don't support it: every line break acts like Enter,
+> so the command ends up split across continuation prompts (`>>`). With those shells, run
+> multi-line commands with **Run** from *Saved commands*, or write them on a single line
+> (e.g. `foreach ($i in 1..10) { $i; Start-Sleep 1 }`).
+
+## Getting started
+
+### Requirements
+
+- Flutter **3.47** or newer (Dart 3.13)
+- Windows 10/11 with the **Desktop development with C++** workload of Visual Studio
+  (needed by Flutter for Windows builds)
+
+### Run
+
+```bash
+git clone <this-repo-url>
+cd splitshell
+flutter pub get
+flutter run -d windows
+```
+
+Use `flutter run -d windows --release` to judge performance: debug builds are much slower.
+
+### Build
+
+```bash
+flutter build windows --release
+```
+
+The app ends up in `build/windows/x64/runner/Release/` (`SplitShell.exe` plus its DLLs and `data/` folder).
+
+### Test
+
+```bash
+flutter analyze
+flutter test
+```
+
+## Where data is stored
+
+Everything lives in plain JSON files under `%APPDATA%\SplitShell`:
+
+| File | Content |
+|---|---|
+| `commands.json` | Saved commands |
+| `sessions.json` | Sessions, windows, pane layout and working folders |
+| `settings.json` | Preferences |
+
+Files are written atomically (temporary file + rename). A file that can't be parsed is
+renamed to `*.corrupt-<timestamp>` instead of being overwritten.
+
+SplitShell used to be called **CmdHelper**: on the first start, data from `%APPDATA%\CmdHelper` is
+moved to `%APPDATA%\SplitShell` automatically, and an old "Start with Windows" entry is replaced.
+
+## Project structure
+
+```text
+lib/
+├─ main.dart        entry point: single instance, window, initial data
+├─ controllers/     Riverpod state (sessions, commands, settings, navigation, app lifecycle)
+├─ models/          data classes (sessions, panes, commands, settings, terminal session)
+├─ services/        logic without UI (storage, templates, prompt parsing, window, tray...)
+├─ screens/         the three sections and the app frame
+├─ widgets/         reusable widgets (panes, sidebars, dialogs, palette, controls)
+├─ theme/           palette, typography, metrics, terminal colors
+└─ router/          navigator key and routes
+packages/flutter_pty/   patched copy of flutter_pty (see below)
+```
+
+File names follow the `<name>.<folder>.dart` convention (e.g. `sessions.controllers.dart`).
+
+## Built with
+
+- [Flutter](https://flutter.dev) and [Riverpod](https://riverpod.dev)
+- [xterm](https://pub.dev/packages/xterm) for terminal rendering
+- [flutter_pty](https://pub.dev/packages/flutter_pty) for pseudo-terminals
+- [window_manager](https://pub.dev/packages/window_manager), [tray_manager](https://pub.dev/packages/tray_manager),
+  [launch_at_startup](https://pub.dev/packages/launch_at_startup), [file_selector](https://pub.dev/packages/file_selector)
+
+### About the bundled `flutter_pty`
+
+`packages/flutter_pty` is a local copy of `flutter_pty` 0.4.2 with fixes for Windows:
+correct command-line quoting (paths with spaces such as `C:\Program Files\Git\bin\bash.exe`),
+no duplicated executable in the command line, proper UTF-8 → UTF-16 conversion, and no
+blocking `Sleep(1000)` on the UI thread. Details in `packages/flutter_pty/SPLITSHELL_PATCH.md`.
+Don't replace it with the pub.dev version.
+
+## Platform support
+
+| Platform | Status |
+|---|---|
+| Windows | Supported and tested |
+| Linux | Builds are configured, not tested yet |
+| macOS | Builds are configured, not tested yet |
+
+## Roadmap
+
+- Light theme
+- Linux and macOS testing and packaging
+- Windows installer
+
+## License
+
+Not decided yet. Until a license file is added, all rights are reserved by the author.
+Fonts are distributed under the SIL Open Font License (see `assets/fonts/`).
