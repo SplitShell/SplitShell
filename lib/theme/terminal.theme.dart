@@ -2,12 +2,15 @@ import 'package:xterm/xterm.dart';
 
 import 'package:splitshell/theme/palette.theme.dart';
 
+/// Il cursore è disegnato sopra il testo: semitrasparente, lascia leggere il carattere sotto.
+const _cursorOpacity = 0.45;
+
 /// Colori del terminale (xterm) ricavati dalla palette.
 TerminalTheme terminalThemeFrom(AppPalette p)
 {
 	final a = p.ansi;
 	return TerminalTheme(
-		cursor: p.termCursor,
+		cursor: p.termCursor.withValues(alpha: _cursorOpacity),
 		selection: p.termSelection,
 		foreground: p.termForeground,
 		background: p.termBackground,
