@@ -225,6 +225,7 @@ lib/
 ├─ theme/           palette, typography, metrics, terminal colors
 └─ router/          navigator key and routes
 packages/flutter_pty/   patched copy of flutter_pty (see below)
+packages/xterm/         patched copy of xterm (see packages/xterm/SPLITSHELL_PATCH.md)
 ```
 
 File names follow the `<name>.<folder>.dart` convention (e.g. `sessions.controllers.dart`).

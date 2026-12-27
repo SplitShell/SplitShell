@@ -38,7 +38,9 @@ dependencies:
   # Copia locale con correzioni per Windows (vedi packages/flutter_pty/SPLITSHELL_PATCH.md)
   flutter_pty:
     path: packages/flutter_pty
-  xterm: ^4.0.0
+  # Copia locale con la rotellina corretta (vedi packages/xterm/SPLITSHELL_PATCH.md)
+  xterm:
+    path: packages/xterm
   path_provider: ^2.1.7
   window_manager: ^0.6.0
   tray_manager: ^0.8.3
