@@ -156,4 +156,28 @@ void main()
 		expect(PromptParser.looksLikePrompt(r'PS C:\x> '), isTrue);
 		expect(PromptParser.looksLikePrompt('compilazione...'), isFalse);
 	});
+
+	test('cartella: conversione in percorso del sistema', ()
+	{
+		String? convert(String path, {String? home}) => PromptParser.toLocalPath(path, home: home, windows: true);
+		expect(convert(r'C:\progetti'), r'C:\progetti');
+		expect(convert('/c/Program Files'), r'C:\Program Files');
+		expect(convert('/d'), r'D:\');
+		expect(convert('/mnt/c/progetti'), r'C:\progetti');
+		expect(convert('~/Desktop/My World', home: r'C:\Users\Luca'), r'C:\Users\Luca\Desktop\My World');
+		expect(convert('~', home: r'C:\Users\Luca'), r'C:\Users\Luca');
+		expect(PromptParser.toLocalPath('/tmp/prova', temp: r'C:\Temp', windows: true), r'C:\Temp\prova');
+		expect(convert('/tmp/prova'), isNull);
+		// Home di un'altra macchina (WSL, ssh) o cartelle interne: non utilizzabili.
+		expect(convert('~/negozio'), isNull);
+		expect(convert('/home/luca'), isNull);
+		expect(PromptParser.toLocalPath('~/negozio', home: '/home/luca', windows: false), '/home/luca/negozio');
+	});
+
+	test('cartella: titolo di Git Bash', ()
+	{
+		expect(PromptParser.cwdFromTitle('MINGW64:/c/progetti (vecchi)'), Utils.isWindows ? r'C:\progetti (vecchi)' : '/c/progetti (vecchi)');
+		expect(PromptParser.cwdFromTitle('luca@server: ~/negozio'), isNull);
+		expect(PromptParser.cwdFromTitle(r'C:\WINDOWS\system32\cmd.exe'), isNull);
+	});
 }

@@ -13,6 +13,7 @@ import 'package:splitshell/models/shell.models.dart';
 import 'package:splitshell/models/terminal_session.models.dart';
 import 'package:splitshell/services/pane_tree.services.dart';
 import 'package:splitshell/services/process.services.dart';
+import 'package:splitshell/services/prompt.services.dart';
 import 'package:splitshell/services/storage.services.dart';
 import 'package:splitshell/services/utils.services.dart';
 import 'package:splitshell/services/window.services.dart';
@@ -156,6 +157,8 @@ class SessionsController extends Notifier<SessionsState>
 	{
 		final session = _session(id);
 		if (session == null) return;
+		// Prima di chiudere le shell si ricordano cartelle e ultimi comandi.
+		state = _snapshot();
 		for (final paneId in session.paneIds) _terminals.remove(paneId)?.dispose();
 		state = state.copyWith(running: {...state.running}..remove(id));
 	}
@@ -314,7 +317,7 @@ class SessionsController extends Notifier<SessionsState>
 		final leaf = PaneLeaf(
 			Utils.newId('pane'),
 			shellId: shell?.id ?? '',
-			cwd: _terminals[targetId]?.cwd.value ?? target.cwd ?? _defaultCwd(),
+			cwd: _terminals[targetId]?.folder ?? target.cwd ?? _defaultCwd(),
 		);
 		final splitNode = PaneSplit(Utils.newId('split'), axis: axis, first: target, second: leaf);
 		final updated = window.copyWith(root: PaneTree.replace(window.root, targetId, splitNode), activePaneId: leaf.id);
@@ -393,7 +396,7 @@ class SessionsController extends Notifier<SessionsState>
 		final old = PaneTree.findLeaf(window.root, paneId);
 		if (old == null) return;
 
-		final leaf = PaneLeaf(Utils.newId('pane'), shellId: shell.id, cwd: _terminals[paneId]?.cwd.value ?? old.cwd);
+		final leaf = PaneLeaf(Utils.newId('pane'), shellId: shell.id, cwd: _terminals[paneId]?.folder ?? old.cwd);
 		final activeId = window.activePaneId == paneId ? leaf.id : window.activePaneId;
 		_terminals.remove(paneId)?.dispose();
 		state = state.withSession(session.withWindow(window.copyWith(root: PaneTree.replace(window.root, paneId, leaf), activePaneId: activeId)));
@@ -609,8 +612,7 @@ class SessionsController extends Notifier<SessionsState>
 		PaneLeaf withLiveData(PaneLeaf leaf)
 		{
 			final terminal = _terminals[leaf.id];
-			final live = terminal?.cwd.value;
-			final cwd = live != null && _isLocalPath(live) ? live : leaf.cwd;
+			final cwd = terminal?.folder ?? leaf.cwd;
 			final lastCommand = remember ? (terminal?.lastCommand ?? leaf.lastCommand) : null;
 			return leaf.copyWith(cwd: () => cwd, lastCommand: () => lastCommand);
 		}
@@ -659,7 +661,7 @@ class SessionsController extends Notifier<SessionsState>
 			final shell = shellOf(leaf);
 			if (shell == null) continue;
 
-			final terminal = TerminalSession(id: id, shell: shell, workingDirectory: leaf.cwd ?? _defaultCwd());
+			final terminal = TerminalSession(id: id, shell: shell, workingDirectory: _existingFolder(leaf.cwd) ?? _defaultCwd());
 			final settings = ref.read(settingsProvider);
 			terminal.copyOnSelect = settings.copyOnSelect;
 			// Pannello ripristinato: il suo ultimo comando viene suggerito nell'intestazione.
@@ -673,6 +675,8 @@ class SessionsController extends Notifier<SessionsState>
 			{
 				if (code == 0) closePane(id);
 			};
+			// Si salva a ogni cambio di cartella: resta anche se l'app viene chiusa di colpo.
+			terminal.onFolderChanged = _scheduleSave;
 			terminal.start();
 			_terminals[id] = terminal;
 		}
@@ -712,7 +716,13 @@ class SessionsController extends Notifier<SessionsState>
 		return Utils.homeDirectory;
 	}
 
-	static bool _isLocalPath(String path) => RegExp(r'^[A-Za-z]:\\').hasMatch(path) || path.startsWith('/');
+	/// Cartella salvata di un pannello, o null se non esiste più.
+	/// Le versioni precedenti potevano salvarla in stile Git Bash (`/c/...`, `~/...`).
+	static String? _existingFolder(String? path)
+	{
+		final folder = path == null ? null : PromptParser.toLocalPath(path, home: Utils.homeDirectory);
+		return folder != null && Directory(folder).existsSync() ? folder : null;
+	}
 
 	static String _uniqueName(String base, Iterable<String> taken)
 	{

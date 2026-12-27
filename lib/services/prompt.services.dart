@@ -1,3 +1,5 @@
+import 'package:splitshell/services/utils.services.dart';
+
 /// Riconoscimento del prompt delle shell: serve a capire quando la shell è pronta
 /// e qual è la cartella corrente.
 class PromptParser
@@ -44,6 +46,45 @@ class PromptParser
 			if (bash != null) return bash.group(1);
 		}
 		return null;
+	}
+
+	/// Titolo impostato da Git Bash a ogni prompt: `MINGW64:/c/cartella` (percorso sempre completo).
+	static final _gitBashTitle = RegExp(r'^(?:MINGW|MSYS|UCRT|CLANG)\w*:(/.*)$');
+
+	/// Percorso di un disco in stile Git Bash (`/c/cartella`) o WSL (`/mnt/c/cartella`).
+	static final _drivePath = RegExp(r'^(?:/mnt)?/([A-Za-z])(/.*)?$');
+
+	static final _windowsPath = RegExp(r'^[A-Za-z]:\\');
+
+	/// Cartella corrente dal titolo di Git Bash, o null se il titolo è di un altro programma.
+	static String? cwdFromTitle(String title)
+	{
+		final path = _gitBashTitle.firstMatch(title)?.group(1);
+		return path == null ? null : toLocalPath(path, temp: Utils.env('TEMP'));
+	}
+
+	/// Converte la cartella scritta da una shell in un percorso usabile dal sistema
+	/// (es. `/c/progetti` -> `C:\progetti`), o null se non è possibile (es. cartelle interne di WSL).
+	/// [home] sostituisce `~`: null se `~` non è la home di questo computer.
+	/// [temp] sostituisce `/tmp`: Git Bash chiama così la cartella temporanea di Windows.
+	/// [windows] si può cambiare nei test.
+	static String? toLocalPath(String path, {String? home, String? temp, bool? windows})
+	{
+		final onWindows = windows ?? Utils.isWindows;
+		if (path == '~' || path.startsWith('~/'))
+		{
+			if (home == null) return null;
+			final rest = path.substring(1);
+			return home + (onWindows ? rest.replaceAll('/', r'\') : rest);
+		}
+		if (!onWindows) return path.startsWith('/') ? path : null;
+		if (_windowsPath.hasMatch(path)) return path;
+
+		if (temp != null && (path == '/tmp' || path.startsWith('/tmp/'))) return temp + path.substring(4).replaceAll('/', r'\');
+
+		final drive = _drivePath.firstMatch(path);
+		if (drive == null) return null;
+		return '${drive.group(1)!.toUpperCase()}:${(drive.group(2) ?? '/').replaceAll('/', r'\')}';
 	}
 
 	/// Prompt seguiti dal comando digitato (per leggere il comando quando si preme Invio).

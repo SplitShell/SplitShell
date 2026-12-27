@@ -9,6 +9,7 @@ import 'package:flutter_pty/flutter_pty.dart';
 import 'package:xterm/xterm.dart';
 
 import 'package:splitshell/services/prompt.services.dart';
+import 'package:splitshell/services/utils.services.dart';
 import 'package:splitshell/models/shell.models.dart';
 
 /// Sessione di terminale di un pannello: shell (pty) + buffer del terminale.
@@ -29,8 +30,17 @@ class TerminalSession
 	final controller = TerminalController();
 	final focusNode = FocusNode();
 
-	/// Cartella corrente, letta dal prompt quando possibile (altrimenti quella di partenza).
+	/// Cartella corrente come la scrive la shell (es. `~/progetti`), solo da mostrare.
 	late final cwd = ValueNotifier<String?>(workingDirectory);
+
+	/// Cartella corrente come percorso del sistema: si può salvare e riusare per avviare una shell.
+	late String? folder = workingDirectory;
+
+	/// Chiamato quando [folder] cambia (es. dopo un `cd`).
+	VoidCallback? onFolderChanged;
+
+	/// Git Bash comunica la cartella nel titolo: è più affidabile del suo prompt.
+	bool _folderFromTitle = false;
 
 	/// Ultimo comando eseguito nel pannello (letto all'Invio o da "Run").
 	String? lastCommand;
@@ -67,6 +77,7 @@ class TerminalSession
 	TerminalSession({required this.id, required this.shell, this.workingDirectory})
 	{
 		controller.addListener(_onSelectionChanged);
+		terminal.onTitleChange = _onTitle;
 	}
 
 	/// PID della shell, o null se non avviata.
@@ -192,6 +203,7 @@ class TerminalSession
 		if (_disposed) return;
 		_disposed = true;
 		onExit = null;
+		onFolderChanged = null;
 		_copyTimer?.cancel();
 		_resizeTimer?.cancel();
 		_promptTimer?.cancel();
@@ -227,17 +239,57 @@ class TerminalSession
 	void _readCwd()
 	{
 		if (_disposed) return;
-		final dir = PromptParser.cwdFromPrompt(_cursorLine(), _previousLine());
-		if (dir != null && dir != cwd.value) cwd.value = dir;
+		final line = _cursorLine();
+		final dir = PromptParser.cwdFromPrompt(line, _previousLine());
+		if (dir == null) return;
+		if (dir != cwd.value) cwd.value = dir;
+
+		// Su Windows `~` è la home locale solo in Git Bash (prompt "$" da solo): in WSL o ssh è un'altra.
+		final isGitBash = Utils.isWindows && (line == r'$' || line == '#');
+		if (isGitBash && _folderFromTitle) return;
+		_setFolder(PromptParser.toLocalPath(
+			dir,
+			home: isGitBash || !Utils.isWindows ? Utils.homeDirectory : null,
+			temp: isGitBash ? Utils.env('TEMP') : null,
+		));
 	}
 
-	String _cursorLine() => terminal.buffer.currentLine.getText().trimRight();
-
-	String _previousLine()
+	void _onTitle(String title)
 	{
-		final y = terminal.buffer.absoluteCursorY;
-		if (y <= 0) return '';
-		return terminal.buffer.lines[y - 1].getText().trimRight();
+		if (_disposed) return;
+		final dir = PromptParser.cwdFromTitle(title);
+		if (dir == null) return;
+		_folderFromTitle = true;
+		_setFolder(dir);
+	}
+
+	void _setFolder(String? dir)
+	{
+		if (dir == null || dir == folder || !Directory(dir).existsSync()) return;
+		folder = dir;
+		onFolderChanged?.call();
+	}
+
+	String _cursorLine() => _fullLine(terminal.buffer.absoluteCursorY);
+
+	/// Riga sopra quella del cursore.
+	String _previousLine() => _fullLine(_lineStart(terminal.buffer.absoluteCursorY) - 1);
+
+	/// Testo fino alla riga [y], unendo i pezzi andati a capo (pannelli stretti).
+	String _fullLine(int y)
+	{
+		final lines = terminal.buffer.lines;
+		if (y < 0 || y >= lines.length) return '';
+		return [for (var i = _lineStart(y); i <= y; i++) lines[i].getText()].join().trimRight();
+	}
+
+	/// Prima riga del testo andato a capo che contiene la riga [y].
+	int _lineStart(int y)
+	{
+		final lines = terminal.buffer.lines;
+		var start = y;
+		while (start > 0 && start < lines.length && lines[start].isWrapped) start--;
+		return start;
 	}
 
 	void _onSelectionChanged()
