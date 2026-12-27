@@ -3,8 +3,12 @@ import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 
-/// Controlla se in una shell sta girando un comando (processi figli che non sono shell).
-/// Solo Windows: altrove risponde sempre false.
+import 'package:splitshell/services/utils.services.dart';
+
+/// Controlla se in una shell sta girando un comando.
+/// - Windows: processi figli che non sono shell.
+/// - Linux: processo in primo piano nel terminale (`/proc`).
+/// - Altrove risponde sempre false.
 class ProcessService
 {
 	ProcessService._();
@@ -27,6 +31,7 @@ class ProcessService
 	/// True se sotto la shell con [pid] gira almeno un processo che non è una shell.
 	static bool hasRunningCommand(int pid)
 	{
+		if (Utils.isLinux) return _foregroundCommand(pid) != null;
 		if (!Platform.isWindows) return false;
 
 		final List<_ProcessInfo> processes;
@@ -55,6 +60,81 @@ class ProcessService
 			}
 		}
 		return false;
+	}
+
+	/// Cartella corrente della shell con [pid] (o della shell aperta al suo interno). Solo Linux, altrimenti null.
+	static String? currentDirectory(int pid)
+	{
+		if (!Utils.isLinux) return null;
+		return _linkTarget('/proc/${_innermostShell(pid)}/cwd') ?? _linkTarget('/proc/$pid/cwd');
+	}
+
+	// --------------------------- //
+	// --------------------------- //
+	// ---------- LINUX ---------- //
+	// --------------------------- //
+	// --------------------------- //
+
+	static const _unixShells = {'bash', 'sh', 'dash', 'zsh', 'fish', 'ksh', 'tcsh', 'csh', 'nu', 'pwsh'};
+
+	/// PID del comando in primo piano nel terminale della shell [pid], o null se la shell aspetta un comando.
+	static int? _foregroundCommand(int pid)
+	{
+		final foreground = _foregroundGroup(pid);
+		if (foreground == null || foreground == pid || _isInteractiveShell(foreground)) return null;
+		return foreground;
+	}
+
+	/// La shell che sta usando il terminale: [pid] o una aperta al suo interno (es. `zsh` dentro `bash`).
+	static int _innermostShell(int pid)
+	{
+		final foreground = _foregroundGroup(pid);
+		return foreground != null && _isInteractiveShell(foreground) ? foreground : pid;
+	}
+
+	/// Gruppo di processi in primo piano nel terminale di [pid] (campo `tpgid` di `/proc/<pid>/stat`).
+	static int? _foregroundGroup(int pid)
+	{
+		final stat = _read('/proc/$pid/stat');
+		if (stat == null) return null;
+		// Il nome del processo è tra parentesi e può contenere spazi: si parte dall'ultima.
+		// Poi: stato, ppid, pgrp, session, tty, tpgid.
+		final fields = stat.substring(stat.lastIndexOf(')') + 1).trim().split(' ');
+		final group = fields.length > 5 ? int.tryParse(fields[5]) : null;
+		return group == null || group <= 0 ? null : group;
+	}
+
+	/// True per una shell senza script da eseguire (`bash`, `zsh -l`; non `bash script.sh` o `sh -c ...`).
+	static bool _isInteractiveShell(int pid)
+	{
+		final args = (_read('/proc/$pid/cmdline') ?? '').split('\x00')..removeWhere((a) => a.isEmpty);
+		if (args.isEmpty) return false;
+		final name = args.first.split('/').last.replaceFirst(RegExp('^-'), '');
+		return _unixShells.contains(name) && args.skip(1).every((a) => a.startsWith('-') && a != '-c');
+	}
+
+	static String? _read(String path)
+	{
+		try
+		{
+			return File(path).readAsStringSync();
+		}
+		on FileSystemException
+		{
+			return null;
+		}
+	}
+
+	static String? _linkTarget(String path)
+	{
+		try
+		{
+			return Link(path).targetSync();
+		}
+		on FileSystemException
+		{
+			return null;
+		}
 	}
 
 	// ----------------------------- //

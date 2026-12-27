@@ -36,10 +36,12 @@ class AppWindow
 		_window = window;
 
 		window.title = 'SplitShell';
-		window.titleBarStyle = TitleBarStyle.hidden;
+		// Su Linux la cornice è già tolta dal runner (linux/runner/my_application.cc).
+		if (!Platform.isLinux) window.titleBarStyle = TitleBarStyle.hidden;
 		window.minimumSize = AppMetrics.minWindowSize.toNative();
 		window.setSize(AppMetrics.defaultWindowSize.toNative(), false);
-		window.center();
+		// Su Linux la centra il runner: qui la finestra non è ancora sullo schermo e finirebbe nell'angolo.
+		if (!Platform.isLinux) window.center();
 		maximized.value = window.isMaximized;
 
 		window.addListener((event)

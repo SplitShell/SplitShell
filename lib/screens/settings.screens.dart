@@ -47,14 +47,26 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 	// -------------------------- //
 	// -------------------------- //
 
-	static const _fontSuggestions = [
+	static final _fontSuggestions = [
 		'JetBrains Mono',
-		'Cascadia Mono',
-		'Cascadia Code',
-		'Consolas',
-		'Lucida Console',
-		'Courier New',
+		if (Utils.isLinux) ...[
+			'DejaVu Sans Mono',
+			'Ubuntu Mono',
+			'Liberation Mono',
+			'Noto Sans Mono',
+			'Fira Code',
+		]
+		else ...[
+			'Cascadia Mono',
+			'Cascadia Code',
+			'Consolas',
+			'Lucida Console',
+			'Courier New',
+		],
 	];
+
+	static final _systemName = Utils.isWindows ? 'Windows' : 'system';
+	static final _startupLabel = Utils.isWindows ? 'Start with Windows' : 'Start at login';
 
 	static const _shortcuts = [
 		('Ctrl+B', 'Prefix', 'Press it before the tmux-style shortcuts'),
@@ -330,9 +342,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 					selected: settings.startupMode,
 					onChanged: (m) => _settings.update((s) => s.copyWith(startupMode: m)),
 				)),
-				_row(context, 'Start with Windows', 'SplitShell starts in the notification area', AppSwitch(
+				_row(context, _startupLabel, 'SplitShell starts in the notification area', AppSwitch(
 					value: settings.launchAtStartup,
-					semanticLabel: 'Start with Windows',
+					semanticLabel: _startupLabel,
 					onChanged: _settings.setLaunchAtStartup,
 				)),
 				_row(context, 'Confirm before quitting', 'Only if a command is running in a pane', AppSwitch(
@@ -376,7 +388,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 				_title(context, _Category.appearance.label),
 				const SizedBox(height: AppMetrics.space10),
 				_row(context, 'Theme', 'Interface colors', SegmentedToggle<ThemeMode>(
-					options: const [(ThemeMode.dark, 'Dark'), (ThemeMode.light, 'Light'), (ThemeMode.system, 'Like Windows')],
+					options: [(ThemeMode.dark, 'Dark'), (ThemeMode.light, 'Light'), (ThemeMode.system, 'Like $_systemName')],
 					selected: settings.themeMode,
 					onChanged: (m) => _settings.update((s) => s.copyWith(themeMode: m)),
 				)),

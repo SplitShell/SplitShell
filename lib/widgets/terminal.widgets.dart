@@ -5,6 +5,7 @@ import 'package:xterm/xterm.dart';
 
 import 'package:splitshell/controllers/settings.controllers.dart';
 import 'package:splitshell/models/terminal_session.models.dart';
+import 'package:splitshell/services/utils.services.dart';
 import 'package:splitshell/theme/app.theme.dart';
 import 'package:splitshell/theme/metrics.theme.dart';
 import 'package:splitshell/theme/terminal.theme.dart';
@@ -32,6 +33,13 @@ class TerminalPane extends ConsumerStatefulWidget
 class _TerminalPaneState extends ConsumerState<TerminalPane>
 {
 	final _view = GlobalKey<TerminalViewState>();
+
+	/// Su Linux i terminali incollano con Ctrl+Shift+V: vale insieme a Ctrl+V.
+	static final _shortcuts = {
+		...defaultTerminalShortcuts,
+		if (Utils.isLinux)
+			const SingleActivator(LogicalKeyboardKey.keyV, control: true, shift: true): const PasteTextIntent(SelectionChangedCause.keyboard),
+	};
 
 	TerminalSession get session => widget.session;
 
@@ -62,6 +70,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane>
 				textStyle: _terminalStyle(fontFamily, fontSize),
 				// Desktop: legge i caratteri direttamente dai tasti (il canale di input testo non riceve le lettere).
 				hardwareKeyboardOnly: true,
+				shortcuts: _shortcuts,
 				onKeyEvent: widget.onKeyEvent,
 				onSecondaryTapDown: _onSecondaryTap,
 			),

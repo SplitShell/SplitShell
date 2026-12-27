@@ -73,13 +73,17 @@ class ShellsService
 	{
 		final shells = <ShellInfo>[];
 		final seen = <String>{};
+		// Voci di /etc/shells che non sono shell da usare qui (limitate, finte o multiplexer).
+		const excluded = {'rbash', 'rzsh', 'git-shell', 'nologin', 'false', 'tmux', 'screen', 'systemd-home-fallback-shell'};
 
 		void add(String path)
 		{
-			if (path.isEmpty || seen.contains(path) || !File(path).existsSync()) return;
-			seen.add(path);
+			if (path.isEmpty || !File(path).existsSync()) return;
 			final name = path.split('/').last;
-			shells.add(ShellInfo(id: name, name: name, executable: path, arguments: ['-l']));
+			// Un nome solo una volta: /etc/shells elenca sia /bin/bash sia /usr/bin/bash.
+			if (excluded.contains(name) || !seen.add(name)) return;
+			// Su macOS i terminali aprono shell di login; su Linux no (l'ambiente arriva dalla sessione).
+			shells.add(ShellInfo(id: name, name: name, executable: path, arguments: Utils.isMacOS ? const ['-l'] : const []));
 		}
 
 		// Shell dell'utente per prima

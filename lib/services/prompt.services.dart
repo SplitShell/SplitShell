@@ -23,7 +23,7 @@ class PromptParser
 	static bool looksLikePrompt(String line)
 	{
 		final text = line.trimRight();
-		return text.endsWith('>') || text.endsWith(r'$') || text.endsWith('#') || text.endsWith('%');
+		return text.endsWith('>') || text.endsWith(r'$') || text.endsWith('#') || text.endsWith('%') || text.endsWith('❯');
 	}
 
 	/// Cartella corrente dal prompt, o null se non riconosciuta.
@@ -91,7 +91,17 @@ class PromptParser
 	static final _commandPatterns = [
 		RegExp(r'^PS (?:[A-Za-z]:\\[^>]*|\\\\[^>]+)> ?(.*)$'),
 		RegExp(r'^[A-Za-z]:\\[^>]*>(.*)$'),
-		RegExp(r'^\S+@[^:\s]+:\S*?[$#%] (.*)$'),
+		// Anche con un ambiente virtuale davanti: `(venv) utente@pc:~$ `.
+		RegExp(r'^(?:\(\S+\) )?\S+@[^:\s]+:\S*?[$#%] (.*)$'),
+		// Fedora, Arch: `[utente@pc cartella]$ `
+		RegExp(r'^(?:\(\S+\) )?\[\S+@\S+ [^\]]+\][$#] (.*)$'),
+		// zsh: `utente@pc cartella % ` o `pc% `
+		RegExp(r'^\S+@\S+ \S+ [%#] (.*)$'),
+		RegExp(r'^[A-Za-z][\w.-]*[%#] (.*)$'),
+		// fish: `utente@pc ~/cartella (branch)> `
+		RegExp(r'^\S+@\S+ [~/][^>]*> (.*)$'),
+		// Starship, Pure, Oh My Posh.
+		RegExp(r'^[❯➜λ] (?! )(.*)$'),
 		// Git Bash: il prompt è su due righe, la seconda inizia con "$ ".
 		RegExp(r'^[$#] (.*)$'),
 	];

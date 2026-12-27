@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:tray_manager/tray_manager.dart';
 
+import 'package:splitshell/services/utils.services.dart';
+
 /// Icona nell'area di notifica con il suo menu.
 /// I riferimenti a icona, menu e voci vanno tenuti: se il garbage collector
 /// li libera, l'icona sparisce.
@@ -8,7 +10,8 @@ class AppTray
 {
 	AppTray._();
 
-	static const _iconAsset = 'assets/app/tray.ico';
+	/// Il formato .ico serve solo a Windows.
+	static String get _iconAsset => Utils.isWindows ? 'assets/app/tray.ico' : 'assets/app/logo.png';
 
 	static TrayIcon? _icon;
 	// Tenuto solo come riferimento, altrimenti il menu viene liberato.

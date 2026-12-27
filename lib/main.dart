@@ -18,6 +18,13 @@ Future<void> main(List<String> args) async
 {
 	WidgetsFlutterBinding.ensureInitialized();
 
+	// Chiude l'istanza aperta (menu dell'app su Linux, dove l'icona di notifica può mancare).
+	if (args.contains('--quit'))
+	{
+		await SingleInstance.requestQuit();
+		exit(0);
+	}
+
 	// Una sola istanza: se SplitShell è già aperto, lo si mostra e questa si chiude.
 	if (!await SingleInstance.acquire()) exit(0);
 
@@ -71,7 +78,7 @@ class SplitShellApp extends ConsumerWidget
 			title: 'SplitShell',
 			debugShowCheckedModeBanner: false,
 			navigatorKey: navigatorKey,
-			// ThemeMode.system segue il tema di Windows.
+			// ThemeMode.system segue il tema del sistema.
 			themeMode: themeMode,
 			theme: AppTheme.light(accent: accentColor),
 			darkTheme: AppTheme.dark(accent: accentColor),

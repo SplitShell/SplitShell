@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:splitshell/router/routes.router.dart';
 import 'package:splitshell/services/single_instance.services.dart';
 import 'package:splitshell/services/tray.services.dart';
+import 'package:splitshell/services/utils.services.dart';
 import 'package:splitshell/services/window.services.dart';
 import 'package:splitshell/widgets/dialogs.widgets.dart';
 import 'package:splitshell/controllers/navigation.controllers.dart';
@@ -31,6 +32,7 @@ class AppLifecycle
 	{
 		AppWindow.onCloseRequested = onCloseRequested;
 		SingleInstance.onActivate = show;
+		SingleInstance.onQuit = quit;
 		AppTray.init(onOpen: show, onExit: quit, onSession: openSession);
 		updateTrayMenu();
 	}
@@ -50,7 +52,9 @@ class AppLifecycle
 					context,
 					title: 'SplitShell keeps running',
 					message: 'Your sessions stay open in the notification area. '
-						'To quit for real, right-click the SplitShell icon there and choose Exit.',
+						'To quit for real, right-click the SplitShell icon there and choose Exit.'
+						// Alcuni desktop Linux (es. GNOME senza estensioni) non mostrano l'icona.
+						'${Utils.isLinux ? '\n\nNo icon there? Launch SplitShell again to bring the window back, or run "splitshell --quit" to quit.' : ''}',
 					buttonLabel: 'Got it',
 				);
 			}

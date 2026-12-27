@@ -2,6 +2,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <errno.h>
+#include <signal.h>
 
 #include <pthread.h>
 #include <unistd.h>
@@ -24,6 +27,9 @@ typedef struct PtyHandle
 
     pthread_mutex_t mutex;
 
+    // SplitShell patch: guards ptm, closed by the read thread when the shell ends.
+    pthread_mutex_t fdMutex;
+
     bool ackRead;
 
 } PtyHandle;
@@ -31,6 +37,8 @@ typedef struct PtyHandle
 typedef struct ReadLoopOptions
 {
     int fd;
+
+    PtyHandle *handle;
 
     pthread_mutex_t *mutex;
 
@@ -60,7 +68,10 @@ static void *read_loop(void *arg)
 
         if (n < 0)
         {
-            // TODO: handle error
+            if (errno == EINTR)
+            {
+                continue;
+            }
             break;
         }
 
@@ -78,14 +89,23 @@ static void *read_loop(void *arg)
         Dart_PostCObject_DL(options->port, &result);
     }
 
+    // SplitShell patch: the shell is gone, release the master.
+    pthread_mutex_lock(&options->handle->fdMutex);
+    close(options->handle->ptm);
+    options->handle->ptm = -1;
+    pthread_mutex_unlock(&options->handle->fdMutex);
+    free(options);
+
     return NULL;
 }
 
-static void start_read_thread(int fd, Dart_Port port, pthread_mutex_t *mutex, bool waitForReadAck)
+static void start_read_thread(PtyHandle *handle, Dart_Port port, pthread_mutex_t *mutex, bool waitForReadAck)
 {
     ReadLoopOptions *options = malloc(sizeof(ReadLoopOptions));
 
-    options->fd = fd;
+    options->fd = handle->ptm;
+
+    options->handle = handle;
 
     options->port = port;
 
@@ -96,6 +116,7 @@ static void start_read_thread(int fd, Dart_Port port, pthread_mutex_t *mutex, bo
     pthread_t _thread;
 
     pthread_create(&_thread, NULL, &read_loop, options);
+    pthread_detach(_thread);
 }
 
 typedef struct WaitExitOptions
@@ -110,9 +131,18 @@ static void *wait_exit_thread(void *arg)
 {
     WaitExitOptions *options = (WaitExitOptions *)arg;
 
-    int status;
+    // SplitShell patch: once the app has used Process.run/start, Dart waits for every
+    // child and can take this exit status first: waitpid then fails with ECHILD.
+    int status = 0;
 
-    waitpid(options->pid, &status, 0);
+    while (waitpid(options->pid, &status, 0) < 0)
+    {
+        if (errno != EINTR)
+        {
+            status = 0;
+            break;
+        }
+    }
 
     if (WIFEXITED(status))
     {
@@ -122,6 +152,8 @@ static void *wait_exit_thread(void *arg)
     {
         Dart_PostInteger_DL(options->port, -WTERMSIG(status));
     }
+
+    free(options);
 
     return NULL;
 }
@@ -137,6 +169,7 @@ static void start_wait_exit_thread(int pid, Dart_Port port)
     pthread_t _thread;
 
     pthread_create(&_thread, NULL, &wait_exit_thread, options);
+    pthread_detach(_thread);
 }
 
 static void set_environment(char **environment)
@@ -153,9 +186,24 @@ static void set_environment(char **environment)
     }
 }
 
+// SplitShell patch: Dart ignores some signals (SIGPIPE) and blocks others. Both survive
+// exec, so without this the commands in the shell would behave differently.
+static void reset_signals(void)
+{
+    for (int sig = 1; sig < NSIG; sig++)
+    {
+        signal(sig, SIG_DFL);
+    }
+
+    sigset_t none;
+    sigemptyset(&none);
+    sigprocmask(SIG_SETMASK, &none, NULL);
+}
+
 FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
 {
     struct winsize ws;
+    memset(&ws, 0, sizeof(ws));
 
     ws.ws_row = options->rows;
     ws.ws_col = options->cols;
@@ -173,6 +221,7 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
 
     if (pid == 0)
     {
+        reset_signals();
         set_environment(options->environment);
 
         if (options->working_directory != NULL && strlen(options->working_directory) > 0)
@@ -184,8 +233,10 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
 
         if (ok < 0)
         {
-            perror("execvp");
+            perror(options->executable);
         }
+        // SplitShell patch: without this the child would go on as a second copy of the app.
+        _exit(127);
     }
 
     PtyHandle *handle = (PtyHandle *)malloc(sizeof(PtyHandle));
@@ -193,9 +244,10 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
     handle->ptm = ptm;
     handle->pid = pid;
     pthread_mutex_init(&handle->mutex, NULL);
+    pthread_mutex_init(&handle->fdMutex, NULL);
     handle->ackRead = options->ackRead;
 
-    start_read_thread(ptm, options->stdout_port, &handle->mutex, options->ackRead);
+    start_read_thread(handle, options->stdout_port, &handle->mutex, options->ackRead);
 
     start_wait_exit_thread(pid, options->exit_port);
 
@@ -204,7 +256,23 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
 
 FFI_PLUGIN_EXPORT void pty_write(PtyHandle *handle, char *buffer, int length)
 {
-    write(handle->ptm, buffer, length);
+    // SplitShell patch: a single write() can be partial.
+    pthread_mutex_lock(&handle->fdMutex);
+    while (handle->ptm >= 0 && length > 0)
+    {
+        ssize_t n = write(handle->ptm, buffer, length);
+        if (n < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            break;
+        }
+        buffer += n;
+        length -= (int)n;
+    }
+    pthread_mutex_unlock(&handle->fdMutex);
 }
 
 FFI_PLUGIN_EXPORT void pty_ack_read(PtyHandle *handle)
@@ -219,11 +287,15 @@ FFI_PLUGIN_EXPORT void pty_ack_read(PtyHandle *handle)
 FFI_PLUGIN_EXPORT int pty_resize(PtyHandle *handle, int rows, int cols)
 {
     struct winsize ws;
+    memset(&ws, 0, sizeof(ws));
 
     ws.ws_row = rows;
     ws.ws_col = cols;
 
-    return ioctl(handle->ptm, TIOCSWINSZ, &ws);
+    pthread_mutex_lock(&handle->fdMutex);
+    int result = handle->ptm >= 0 ? ioctl(handle->ptm, TIOCSWINSZ, &ws) : -1;
+    pthread_mutex_unlock(&handle->fdMutex);
+    return result;
 }
 
 FFI_PLUGIN_EXPORT int pty_getpid(PtyHandle *handle)

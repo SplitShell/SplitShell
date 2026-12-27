@@ -19,7 +19,9 @@ class StartupService
 	static void _setup()
 	{
 		if (_ready) return;
-		launchAtStartup.setup(appName: 'SplitShell', appPath: Platform.resolvedExecutable, args: const [hiddenArg]);
+		// Su Linux il percorso finisce in un file .desktop: senza virgolette gli spazi lo spezzano.
+		final path = Platform.isLinux ? '"${Platform.resolvedExecutable}"' : Platform.resolvedExecutable;
+		launchAtStartup.setup(appName: 'SplitShell', appPath: path, args: const [hiddenArg]);
 		_ready = true;
 	}
 

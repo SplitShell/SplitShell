@@ -5,5 +5,10 @@ Comment=Split terminals and saved commands
 Exec=splitshell
 Icon=splitshell
 Terminal=false
-Categories=Development;Utility;
+Categories=System;TerminalEmulator;
 StartupWMClass=app.splitshell
+Actions=quit;
+
+[Desktop Action quit]
+Name=Quit SplitShell
+Exec=splitshell --quit

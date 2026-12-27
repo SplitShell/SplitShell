@@ -17,6 +17,15 @@ class Utils
 	/// Cartella home dell'utente.
 	static String? get homeDirectory => env('USERPROFILE') ?? env('HOME');
 
+	/// Percorso con `~` al posto della home (solo da mostrare). [home] si può cambiare nei test.
+	static String shortenHome(String path, {String? home})
+	{
+		home ??= homeDirectory;
+		if (home == null) return path;
+		if (path == home) return '~';
+		return path.startsWith('$home/') ? '~${path.substring(home.length)}' : path;
+	}
+
 	/// Variabile d'ambiente, o null se non presente/vuota.
 	static String? env(String key)
 	{

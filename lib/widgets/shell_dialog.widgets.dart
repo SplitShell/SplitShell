@@ -126,7 +126,7 @@ class _ShellDialogState extends State<ShellDialog>
 								controller: _name,
 								autofocus: true,
 								style: text,
-								decoration: const InputDecoration(hintText: 'e.g. MSYS2 bash'),
+								decoration: InputDecoration(hintText: Utils.isWindows ? 'e.g. MSYS2 bash' : 'e.g. fish'),
 								validator: _required,
 							),
 							const SizedBox(height: AppMetrics.space14),
@@ -139,7 +139,7 @@ class _ShellDialogState extends State<ShellDialog>
 										child: TextFormField(
 											controller: _path,
 											style: code,
-											decoration: const InputDecoration(hintText: r'e.g. C:\msys64\usr\bin\bash.exe'),
+											decoration: InputDecoration(hintText: Utils.isWindows ? r'e.g. C:\msys64\usr\bin\bash.exe' : 'e.g. /usr/bin/fish'),
 											validator: _validatePath,
 										),
 									),

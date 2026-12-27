@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows-35EE3F?style=flat-square">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-35EE3F?style=flat-square">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47-1B2824?style=flat-square&logo=flutter">
   <img alt="Status" src="https://img.shields.io/badge/status-early%20development-FFD479?style=flat-square">
 </p>
@@ -97,8 +97,8 @@ SplitShell is a terminal workspace for people who juggle many shells at once.
 - Custom title bar, bundled fonts (Quicksand and JetBrains Mono).
 - Dark, light or system theme, with a custom accent color (one click to go back to the default green).
 - Closes to the notification area; quit from the tray icon menu.
-- One instance per machine: launching it again brings the running one to the front.
-- Optional start with Windows (starts hidden in the notification area).
+- One instance at a time: launching it again brings the running one to the front.
+- Optional start with the system (starts hidden in the notification area).
 - Asks for confirmation before quitting if a command is still running.
 
 ## Keyboard shortcuts
@@ -148,6 +148,8 @@ script blocks and bash expansions.
 
 ### Download the latest release
 
+**Windows**
+
 1. Download `SplitShell-<version>-windows-x64.tar.gz` from the
    [latest GitHub release](https://github.com/SplitShell/SplitShell/releases/latest)
    (also linked from [splitshell.app](https://splitshell.app)).
@@ -157,6 +159,17 @@ script blocks and bash expansions.
 
 No setup needed: the Visual C++ runtime files are already in the archive. Keep `SplitShell.exe` next to its DLLs
 and its `data/` folder, and move the whole folder if you want it somewhere else.
+
+**Linux** (x64, glibc 2.35 or newer: Ubuntu 22.04+, Debian 12+, Fedora 36+)
+
+- Debian / Ubuntu: download `SplitShell-<version>-linux-x64.deb` and install it with
+  `sudo apt install ./SplitShell-<version>-linux-x64.deb`.
+- Other distributions: extract `SplitShell-<version>-linux-x64.tar.gz` and run
+  `SplitShell/splitshell` (GTK 3 and OpenGL ES are required: `libgtk-3-0`, `libgles2`).
+
+The tray icon needs a panel that shows it: KDE Plasma and Ubuntu do, plain GNOME needs the
+[AppIndicator extension](https://github.com/ubuntu/gnome-shell-extension-appindicator). Without it,
+launch SplitShell again to bring the window back and use `splitshell --quit` to quit.
 
 ### Clone and build
 
@@ -169,6 +182,7 @@ Clone the repository and run or build it with Flutter, as described in [Getting 
 - Flutter **3.47** or newer (Dart 3.13)
 - Windows 10/11 with the **Desktop development with C++** workload of Visual Studio
   (needed by Flutter for Windows builds)
+- or Linux with `clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev libstdc++-12-dev`
 
 ### Run
 
@@ -176,18 +190,19 @@ Clone the repository and run or build it with Flutter, as described in [Getting 
 git clone https://github.com/SplitShell/SplitShell.git
 cd SplitShell
 flutter pub get
-flutter run -d windows
+flutter run -d windows   # or: -d linux
 ```
 
-Use `flutter run -d windows --release` to judge performance: debug builds are much slower.
+Add `--release` to judge performance: debug builds are much slower.
 
 ### Build
 
 ```bash
-flutter build windows --release
+flutter build windows --release   # or: flutter build linux --release
 ```
 
-The app ends up in `build/windows/x64/runner/Release/` (`SplitShell.exe` plus its DLLs and `data/` folder).
+The app ends up in `build/windows/x64/runner/Release/` (`SplitShell.exe` plus its DLLs and `data/` folder)
+or `build/linux/x64/release/bundle/`.
 
 ### Test
 
@@ -198,7 +213,8 @@ flutter test
 
 ## Where data is stored
 
-Everything lives in plain JSON files under `%APPDATA%\SplitShell`:
+Everything lives in plain JSON files under `%APPDATA%\SplitShell` (Windows) or
+`~/.local/share/app.splitshell` (Linux):
 
 | File | Content |
 |---|---|

@@ -1,22 +1,74 @@
 #include "my_application.h"
 
 #include <flutter_linux/flutter_linux.h>
-#ifdef GDK_WINDOWING_X11
-#include <gdk/gdkx.h>
-#endif
 
 #include "flutter/generated_plugin_registrant.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
+  // SplitShell: last button press whose release has not arrived yet.
+  GdkEvent* pending_press;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
 // Called when first Flutter frame received.
 static void first_frame_cb(MyApplication* self, FlView* view) {
+  // SplitShell: with --hidden (automatic start) the window stays hidden and the
+  // app is opened from the tray icon.
+  if (self->dart_entrypoint_arguments != nullptr &&
+      g_strv_contains(self->dart_entrypoint_arguments, "--hidden")) {
+    return;
+  }
   gtk_widget_show(gtk_widget_get_toplevel(GTK_WIDGET(view)));
+}
+
+// SplitShell: while the window is moved or resized the window manager takes the
+// pointer and the button release never reaches Flutter, which would then ignore
+// the next click. When the button turns out to be up, the release is sent here.
+static gboolean pointer_event_cb(GtkWidget* widget, GdkEvent* event,
+                                 MyApplication* self) {
+  GdkModifierType state = static_cast<GdkModifierType>(0);
+  switch (event->type) {
+    case GDK_BUTTON_RELEASE:
+      g_clear_pointer(&self->pending_press, gdk_event_free);
+      return FALSE;
+    case GDK_BUTTON_PRESS:
+    case GDK_MOTION_NOTIFY:
+    case GDK_ENTER_NOTIFY:
+      gdk_event_get_state(event, &state);
+      break;
+    default:
+      return FALSE;
+  }
+
+  if (self->pending_press != nullptr && !(state & GDK_BUTTON1_MASK)) {
+    GdkEvent* release = self->pending_press;
+    self->pending_press = nullptr;
+    release->type = GDK_BUTTON_RELEASE;
+    release->button.state |= GDK_BUTTON1_MASK;
+    release->button.time = gdk_event_get_time(event);
+    gtk_widget_event(widget, release);
+    gdk_event_free(release);
+  }
+  if (event->type == GDK_BUTTON_PRESS &&
+      event->button.button == GDK_BUTTON_PRIMARY) {
+    g_clear_pointer(&self->pending_press, gdk_event_free);
+    self->pending_press = gdk_event_copy(event);
+  }
+  return FALSE;
+}
+
+// The widget inside FlView that receives the pointer events.
+static void find_event_box(GtkWidget* widget, gpointer result) {
+  GtkWidget** found = static_cast<GtkWidget**>(result);
+  if (*found != nullptr) return;
+  if (GTK_IS_EVENT_BOX(widget)) {
+    *found = widget;
+  } else if (GTK_IS_CONTAINER(widget)) {
+    gtk_container_forall(GTK_CONTAINER(widget), find_event_box, result);
+  }
 }
 
 // Implements GApplication::activate.
@@ -25,34 +77,14 @@ static void my_application_activate(GApplication* application) {
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
 
-  // Use a header bar when running in GNOME as this is the common style used
-  // by applications and is the setup most users will be using (e.g. Ubuntu
-  // desktop).
-  // If running on X and not using GNOME then just use a traditional title bar
-  // in case the window manager does more exotic layout, e.g. tiling.
-  // If running on Wayland assume the header bar will work (may need changing
-  // if future cases occur).
-  gboolean use_header_bar = TRUE;
-#ifdef GDK_WINDOWING_X11
-  GdkScreen* screen = gtk_window_get_screen(window);
-  if (GDK_IS_X11_SCREEN(screen)) {
-    const gchar* wm_name = gdk_x11_screen_get_window_manager_name(screen);
-    if (g_strcmp0(wm_name, "GNOME Shell") != 0) {
-      use_header_bar = FALSE;
-    }
-  }
-#endif
-  if (use_header_bar) {
-    GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-    gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "SplitShell");
-    gtk_header_bar_set_show_close_button(header_bar, TRUE);
-    gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-  } else {
-    gtk_window_set_title(window, "SplitShell");
-  }
+  // SplitShell: the title bar is drawn by the app, so the window has no frame.
+  // window_manager's hidden title bar is not used on Linux: it reserves a wide
+  // margin for its shadow, opaque on X11 desktops other than GNOME.
+  gtk_window_set_title(window, "SplitShell");
+  gtk_window_set_decorated(window, FALSE);
+  gtk_window_set_position(window, GTK_WIN_POS_CENTER);
 
-  gtk_window_set_default_size(window, 1280, 720);
+  gtk_window_set_default_size(window, 1360, 820);
 
   // SplitShell: window icon (Flutter has no default icon on Linux).
   g_autofree gchar* exe_path = g_file_read_link("/proc/self/exe", nullptr);
@@ -82,6 +114,14 @@ static void my_application_activate(GApplication* application) {
   g_signal_connect_swapped(view, "first-frame", G_CALLBACK(first_frame_cb),
                            self);
   gtk_widget_realize(GTK_WIDGET(view));
+
+  GtkWidget* event_box = nullptr;
+  find_event_box(GTK_WIDGET(view), &event_box);
+  if (event_box != nullptr) {
+    g_signal_connect(event_box, "event", G_CALLBACK(pointer_event_cb), self);
+  } else {
+    g_warning("Flutter event box not found: a click may be lost after a drag");
+  }
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
 
@@ -131,6 +171,7 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+  g_clear_pointer(&self->pending_press, gdk_event_free);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

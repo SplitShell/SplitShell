@@ -7,10 +7,10 @@ class AppFonts
 	AppFonts._();
 
 	static const ui = 'Quicksand';
-	static const uiFallback = ['Segoe UI', 'Arial'];
+	static const uiFallback = ['Segoe UI', 'Arial', 'Noto Sans', 'DejaVu Sans'];
 
 	static const mono = 'JetBrains Mono';
-	static const monoFallback = ['Cascadia Mono', 'Consolas', 'Courier New'];
+	static const monoFallback = ['Cascadia Mono', 'Consolas', 'Courier New', 'DejaVu Sans Mono', 'Liberation Mono', 'monospace'];
 
 	/// Font predefinito del terminale (modificabile nelle impostazioni).
 	static const terminalDefault = mono;

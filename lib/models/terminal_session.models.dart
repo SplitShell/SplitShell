@@ -9,6 +9,7 @@ import 'package:flutter_pty/flutter_pty.dart';
 import 'package:xterm/xterm.dart';
 
 import 'package:splitshell/services/mouse.services.dart';
+import 'package:splitshell/services/process.services.dart';
 import 'package:splitshell/services/prompt.services.dart';
 import 'package:splitshell/services/utils.services.dart';
 import 'package:splitshell/models/shell.models.dart';
@@ -106,7 +107,8 @@ class TerminalSession
 				arguments: shell.arguments,
 				workingDirectory: dir != null && Directory(dir).existsSync() ? dir : null,
 				// flutter_pty copia solo poche variabili: senza tutto l'ambiente PowerShell non parte.
-				environment: Platform.environment,
+				// Il tipo di terminale però è il nostro, non quello da cui è partita l'app.
+				environment: {...Platform.environment, if (!Utils.isWindows) ...{'TERM': 'xterm-256color', 'COLORTERM': 'truecolor'}},
 				columns: terminal.viewWidth,
 				rows: terminal.viewHeight,
 			);
@@ -154,6 +156,7 @@ class TerminalSession
 	/// Esegue [lines] (una riga = un comando) quando la shell è pronta, cioè quando:
 	/// - non arriva output da almeno [idle]
 	/// - la riga del cursore finisce come un prompt (`>`, `$`, `#`, `%`)
+	/// Linux/macOS: i prompt personalizzati possono finire in altri modi, basta 1 secondo senza output.
 	/// Dopo [timeout] invia comunque.
 	Future<void> runWhenReady(List<String> lines, {Duration idle = const Duration(milliseconds: 300), Duration timeout = const Duration(seconds: 10)}) async
 	{
@@ -165,6 +168,7 @@ class TerminalSession
 		{
 			final quiet = DateTime.now().difference(_lastOutput);
 			if (quiet >= idle && PromptParser.looksLikePrompt(_cursorLine())) break;
+			if (!Utils.isWindows && quiet >= const Duration(seconds: 1)) break;
 			await Future<void>.delayed(quiet >= idle ? const Duration(milliseconds: 100) : idle - quiet);
 		}
 
@@ -210,7 +214,8 @@ class TerminalSession
 		_resizeTimer?.cancel();
 		_promptTimer?.cancel();
 		_output?.cancel();
-		_pty?.kill();
+		// Bash e zsh ignorano SIGTERM quando sono interattive: SIGHUP è il segnale di terminale chiuso.
+		_pty?.kill(Utils.isWindows ? ProcessSignal.sigterm : ProcessSignal.sighup);
 
 		SchedulerBinding.instance.addPostFrameCallback((_)
 		{
@@ -243,6 +248,17 @@ class TerminalSession
 		if (_disposed) return;
 		final line = _cursorLine();
 		final dir = PromptParser.cwdFromPrompt(line, _previousLine());
+
+		// Linux: la cartella vera la dice il sistema, qualunque sia il prompt.
+		final shellPid = pid;
+		final real = shellPid == null ? null : ProcessService.currentDirectory(shellPid);
+		if (real != null)
+		{
+			cwd.value = dir ?? Utils.shortenHome(real);
+			_setFolder(real);
+			return;
+		}
+
 		if (dir == null) return;
 		if (dir != cwd.value) cwd.value = dir;
 

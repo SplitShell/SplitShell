@@ -26,7 +26,7 @@ class SettingsController extends Notifier<AppSettings>
 		await ref.read(storageServiceProvider).writeJson(fileName, state.toJson());
 	}
 
-	/// Attiva o disattiva l'avvio con Windows (registro di sistema + impostazione).
+	/// Attiva o disattiva l'avvio automatico con il sistema (sistema + impostazione).
 	Future<void> setLaunchAtStartup(bool enabled) async
 	{
 		await StartupService.apply(enabled);
