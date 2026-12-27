@@ -16,7 +16,7 @@ TerminalStyle _terminalStyle(String fontFamily, double fontSize)
 }
 
 /// Mostra una [TerminalSession]. La shell vive nella sessione, non nel widget.
-class TerminalPane extends ConsumerWidget
+class TerminalPane extends ConsumerStatefulWidget
 {
 	final TerminalSession session;
 
@@ -26,22 +26,45 @@ class TerminalPane extends ConsumerWidget
 	const TerminalPane({super.key, required this.session, this.onKeyEvent});
 
 	@override
-	Widget build(BuildContext context, WidgetRef ref)
+	ConsumerState<TerminalPane> createState() => _TerminalPaneState();
+}
+
+class _TerminalPaneState extends ConsumerState<TerminalPane>
+{
+	final _view = GlobalKey<TerminalViewState>();
+
+	TerminalSession get session => widget.session;
+
+	/// Ricorda su quale cella è il mouse, prima che la rotellina arrivi al programma nel terminale.
+	void _trackPointer(PointerEvent event)
+	{
+		final render = _view.currentState?.renderTerminal;
+		if (render == null) return;
+		session.wheel.pointerCell = render.getCellOffset(render.globalToLocal(event.position));
+	}
+
+	@override
+	Widget build(BuildContext context)
 	{
 		final fontFamily = ref.watch(settingsProvider.select((s) => s.fontFamily));
 		final fontSize = ref.watch(settingsProvider.select((s) => s.fontSize));
 
-		return TerminalView(
-			session.terminal,
-			controller: session.controller,
-			focusNode: session.focusNode,
-			theme: terminalThemeFrom(context.palette),
-			padding: const EdgeInsets.fromLTRB(AppMetrics.space16, AppMetrics.space4, AppMetrics.space16, AppMetrics.space14),
-			textStyle: _terminalStyle(fontFamily, fontSize),
-			// Desktop: legge i caratteri direttamente dai tasti (il canale di input testo non riceve le lettere).
-			hardwareKeyboardOnly: true,
-			onKeyEvent: onKeyEvent,
-			onSecondaryTapDown: _onSecondaryTap,
+		return Listener(
+			onPointerSignal: _trackPointer,
+			onPointerPanZoomStart: _trackPointer,
+			child: TerminalView(
+				session.terminal,
+				key: _view,
+				controller: session.controller,
+				focusNode: session.focusNode,
+				theme: terminalThemeFrom(context.palette),
+				padding: const EdgeInsets.fromLTRB(AppMetrics.space16, AppMetrics.space4, AppMetrics.space16, AppMetrics.space14),
+				textStyle: _terminalStyle(fontFamily, fontSize),
+				// Desktop: legge i caratteri direttamente dai tasti (il canale di input testo non riceve le lettere).
+				hardwareKeyboardOnly: true,
+				onKeyEvent: widget.onKeyEvent,
+				onSecondaryTapDown: _onSecondaryTap,
+			),
 		);
 	}
 

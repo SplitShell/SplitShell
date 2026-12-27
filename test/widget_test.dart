@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,6 +16,8 @@ import 'package:splitshell/main.dart';
 import 'package:splitshell/models/pane.models.dart';
 import 'package:splitshell/models/session.models.dart';
 import 'package:splitshell/models/settings.models.dart';
+import 'package:splitshell/models/shell.models.dart';
+import 'package:splitshell/models/terminal_session.models.dart';
 import 'package:splitshell/services/pane_tree.services.dart';
 import 'package:splitshell/services/shells.services.dart';
 import 'package:splitshell/services/storage.services.dart';
@@ -122,6 +125,92 @@ void main()
 		expect(find.byType(WindowSwitcher), findsNothing);
 		expect(container.read(commandPaletteProvider), isTrue);
 		await tester.binding.setSurfaceSize(null);
+	});
+
+	testWidgets('rotellina: arriva ai programmi a schermo intero, storico negli altri casi', (WidgetTester tester) async
+	{
+		const shell = ShellInfo(id: 'x', name: 'x', executable: 'x');
+		final session = TerminalSession(id: 'p', shell: shell);
+		final sent = <String>[];
+		session.terminal.onOutput = sent.add;
+		// Pannello spostato rispetto alla finestra, come in uno split.
+		await tester.pumpWidget(ProviderScope(
+			overrides: overrides(),
+			child: MaterialApp(
+				theme: AppTheme.dark(),
+				home: Padding(padding: const EdgeInsets.only(left: 300, top: 200), child: TerminalPane(session: session)),
+			),
+		));
+		final view = tester.state<TerminalViewState>(find.byType(TerminalView));
+		final render = view.renderTerminal;
+		final mouse = TestPointer(1, PointerDeviceKind.mouse);
+		// Al centro della cella (4, 6): in coordinate del protocollo 5;7.
+		final cell = render.localToGlobal(Offset(render.cellSize.width * 4.5, render.cellSize.height * 6.5));
+		Future<void> wheel(double lines) async
+		{
+			await tester.sendEventToBinding(mouse.hover(cell));
+			await tester.sendEventToBinding(mouse.scroll(Offset(0, render.lineHeight * lines)));
+			await tester.pumpAndSettle();
+		}
+
+		// Shell normale: scorre lo storico, alla shell non arriva niente.
+		session.terminal.write(List.generate(300, (i) => 'riga $i\r\n').join());
+		await tester.pump();
+		final position = tester.state<ScrollableState>(find.descendant(of: find.byType(TerminalView), matching: find.byType(Scrollable))).position;
+		final bottom = position.pixels;
+		await wheel(-10);
+		expect(position.pixels, lessThan(bottom));
+		expect(sent, isEmpty);
+		await wheel(20);
+		expect(position.pixels, bottom);
+
+		// Schermo intero con mouse (come Claude Code): rotellina su = 64, giù = 65, senza Shift.
+		session.terminal.write('\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h');
+		await tester.pump();
+		await wheel(-3.5);
+		expect(sent.join(), '\x1b[<64;5;7M');
+		sent.clear();
+		await wheel(6.5);
+		expect(sent.join(), startsWith('\x1b[<65;5;7M'));
+		sent.clear();
+
+		// Schermo intero senza mouse (es. less): frecce simulate.
+		session.terminal.write('\x1b[?1003l');
+		await wheel(-3.5);
+		expect(sent.join(), contains('\x1b[A'));
+
+		await tester.pumpWidget(const SizedBox.shrink());
+		session.dispose();
+		await tester.pump();
+	});
+
+	testWidgets('dimensione in ritardo da Windows: ignorata, lo scorrimento continua', (WidgetTester tester) async
+	{
+		final session = TerminalSession(id: 'p', shell: const ShellInfo(id: 'x', name: 'x', executable: 'x'));
+		final terminal = session.terminal;
+		final sent = <String>[];
+		terminal.onOutput = sent.add;
+		await tester.pumpWidget(ProviderScope(overrides: overrides(), child: MaterialApp(theme: AppTheme.dark(), home: TerminalPane(session: session))));
+		final size = (terminal.viewWidth, terminal.viewHeight);
+
+		terminal.write('\x1b[?1049h\x1b[?1003h\x1b[?1006h');
+		// ConPTY rimanda la dimensione dopo ogni resize: può arrivare quando il pannello è già cambiato.
+		terminal.write('\x1b[8;${size.$2 + 20};${size.$1 + 20}t');
+		await tester.pump();
+		expect((terminal.viewWidth, terminal.viewHeight), size);
+
+		// Touchpad: il gesto deve arrivare al programma, non scorrere uno storico che non c'è.
+		final touchpad = TestPointer(2, PointerDeviceKind.trackpad);
+		const position = Offset(200, 200);
+		await tester.sendEventToBinding(touchpad.panZoomStart(position));
+		for (var i = 1; i <= 5; i++) await tester.sendEventToBinding(touchpad.panZoomUpdate(position, pan: Offset(0, i * 40)));
+		await tester.sendEventToBinding(touchpad.panZoomEnd());
+		await tester.pumpAndSettle();
+		expect(sent.join(), contains('\x1b[<64;'));
+
+		await tester.pumpWidget(const SizedBox.shrink());
+		session.dispose();
+		await tester.pump();
 	});
 
 	testWidgets('anteprima: non ridimensiona la shell', (WidgetTester tester) async

@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_pty/flutter_pty.dart';
 import 'package:xterm/xterm.dart';
 
+import 'package:splitshell/services/mouse.services.dart';
 import 'package:splitshell/services/prompt.services.dart';
 import 'package:splitshell/services/utils.services.dart';
 import 'package:splitshell/models/shell.models.dart';
@@ -26,7 +27,8 @@ class TerminalSession
 	final ShellInfo shell;
 	final String? workingDirectory;
 
-	final terminal = Terminal(maxLines: 10000);
+	final wheel = WheelMouseHandler();
+	late final Terminal terminal = _PaneTerminal(maxLines: 10000, mouseHandler: wheel);
 	final controller = TerminalController();
 	final focusNode = FocusNode();
 
@@ -309,5 +311,22 @@ class TerminalSession
 			_lastCopied = text;
 			Clipboard.setData(ClipboardData(text: text));
 		});
+	}
+}
+
+/// Terminale la cui dimensione la decide solo il pannello.
+/// Dopo ogni ridimensionamento ConPTY rimanda la dimensione alla shell (`CSI 8 ; righe ; colonne t`) e xterm
+/// la applica: se arriva in ritardo, il terminale resta più grande o più piccolo del pannello, e la
+/// rotellina scorre le righe in eccesso invece di arrivare al programma.
+class _PaneTerminal extends Terminal
+{
+	_PaneTerminal({super.maxLines, super.mouseHandler});
+
+	/// Il pannello passa sempre anche i pixel; la richiesta che arriva dalla shell non li ha.
+	@override
+	void resize(int newWidth, int newHeight, [int? pixelWidth, int? pixelHeight])
+	{
+		if (pixelWidth == null) return;
+		super.resize(newWidth, newHeight, pixelWidth, pixelHeight);
 	}
 }
