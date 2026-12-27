@@ -19,6 +19,10 @@
   <b>Official website: <a href="https://splitshell.app">splitshell.app</a></b>
 </p>
 
+<p align="center">
+  <img src="assets/screenshots/sessions.png" width="900" alt="SplitShell with three panes: git history, a dev server and a test run">
+</p>
+
 ---
 
 ## What it is
@@ -50,12 +54,42 @@ SplitShell is a terminal workspace for people who juggle many shells at once.
   in Settings (this also deletes the saved commands).
 - Stopped sessions don't run any process until you open them.
 
+**Focus mode**: only the terminals.
+
+<p align="center">
+  <img src="assets/screenshots/focus-mode.png" width="900" alt="Focus mode: three terminal panes and nothing else">
+</p>
+
+**Light theme**, with the last command suggested in the header of the restored panes.
+
+<p align="center">
+  <img src="assets/screenshots/light-theme.png" width="900" alt="Light theme with last command suggestions in the pane headers">
+</p>
+
 ### Saved commands
 - Collections, search, and a **Use / Edit** view for every command.
 - Parameters with a label, a type (**text, number, choice, folder**) and a default value.
 - Live preview of the final command before running it.
 - Run in the **active pane**, a **new pane** or a **new window**, with the shell you choose per command.
 - `Ctrl+K` inserts a saved command into the active pane, without running it.
+
+**Use**: fill in the parameters, check the preview and run.
+
+<p align="center">
+  <img src="assets/screenshots/saved-commands.png" width="900" alt="Saved commands: parameters form with a live preview of the command">
+</p>
+
+**Edit**: turn the variable parts of a command into parameters.
+
+<p align="center">
+  <img src="assets/screenshots/command-editor.png" width="900" alt="Command editor with typed parameters and default values">
+</p>
+
+**`Ctrl+K`**: insert a saved command without leaving the terminal.
+
+<p align="center">
+  <img src="assets/screenshots/insert-command.png" width="900" alt="Insert command palette open over the terminals">
+</p>
 
 ### Desktop integration
 - Custom title bar, bundled fonts (Quicksand and JetBrains Mono).
