@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -100,6 +101,13 @@ class AppWindow
 		_allowClose = true;
 		final window = _window;
 		if (window == null) exit(0);
+		if (Platform.isLinux)
+		{
+			// Chiudere la finestra mentre Flutter sta disegnando (es. un'animazione) manda in crash il driver grafico:
+			// si nasconde e si termina subito il processo. I dati a questo punto sono già salvati.
+			window.hide();
+			DynamicLibrary.process().lookupFunction<Void Function(Int32), void Function(int)>('_exit')(0);
+		}
 		window.close();
 		// Se la chiusura non termina il processo, lo si chiude a mano.
 		Timer(const Duration(seconds: 2), () => exit(0));
