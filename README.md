@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-35EE3F?style=flat-square">
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20(beta)-35EE3F?style=flat-square">
   <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.47-1B2824?style=flat-square&logo=flutter">
   <img alt="Status" src="https://img.shields.io/badge/status-early%20development-FFD479?style=flat-square">
 </p>
@@ -160,7 +160,11 @@ script blocks and bash expansions.
 No setup needed: the Visual C++ runtime files are already in the archive. Keep `SplitShell.exe` next to its DLLs
 and its `data/` folder, and move the whole folder if you want it somewhere else.
 
-**Linux** (x64, glibc 2.35 or newer: Ubuntu 22.04+, Debian 12+, Fedora 36+)
+**Linux (beta)** (x64, glibc 2.35 or newer: Ubuntu 22.04+, Debian 12+, Fedora 36+)
+
+> The Linux build is an **early beta**: it still needs proper testing and debugging on real desktops
+> (GNOME, KDE, Wayland), so expect bugs. If you find one, please
+> [open an issue](https://github.com/SplitShell/SplitShell/issues/new) with your distribution and desktop.
 
 - Debian / Ubuntu: download `SplitShell-<version>-linux-x64.deb` and install it with
   `sudo apt install ./SplitShell-<version>-linux-x64.deb`.
@@ -267,12 +271,13 @@ Don't replace it with the pub.dev version.
 | Platform | Status |
 |---|---|
 | Windows | Supported and tested |
-| Linux | Builds are configured, not tested yet |
+| Linux | **Beta**: packages available, still to be debugged and properly tested on real desktops |
 | macOS | Builds are configured, not tested yet |
 
 ## Roadmap
 
-- Linux and macOS testing and packaging
+- Linux: testing and debugging on real desktops, to get out of beta
+- macOS testing and packaging
 - Windows installer (coming soon)
 
 ## License

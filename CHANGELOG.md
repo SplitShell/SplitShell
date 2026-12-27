@@ -1,5 +1,17 @@
 # Changelog
 
+<a name="1.5.0"></a>
+## 1.5.0 (2026-12-27)
+
+### Fixed
+
+- 🐛 Fixed Bug on linux application quit [[d65b29a](https://github.com/SplitShell/SplitShell/commit/d65b29a9edc5e2546b10399138f63cfe3ceafa3d)]
+
+### Miscellaneous
+
+- 🚧 Wip Linux version [[7a00a1d](https://github.com/SplitShell/SplitShell/commit/7a00a1d9d1139e53db1ac476ca601c605432c736)]
+
+
 <a name="1.4.1"></a>
 ## 1.4.1 (2026-12-27)
 
@@ -41,5 +53,3 @@
 ### Added
 
 - 🎉 v1.2.0 [[4faf602](https://github.com/SplitShell/SplitShell/commit/4faf60257025622af7846177f0ccfd95bfa4770d)]
-
-
