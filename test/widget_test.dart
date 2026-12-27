@@ -1,9 +1,11 @@
 import 'dart:io';
 
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:xterm/xterm.dart';
 
 import 'package:splitshell/controllers/navigation.controllers.dart';
 import 'package:splitshell/controllers/sessions.controllers.dart';
@@ -11,10 +13,14 @@ import 'package:splitshell/controllers/settings.controllers.dart';
 import 'package:splitshell/controllers/shells.controllers.dart';
 import 'package:splitshell/main.dart';
 import 'package:splitshell/models/pane.models.dart';
+import 'package:splitshell/models/session.models.dart';
 import 'package:splitshell/models/settings.models.dart';
 import 'package:splitshell/services/pane_tree.services.dart';
 import 'package:splitshell/services/shells.services.dart';
 import 'package:splitshell/services/storage.services.dart';
+import 'package:splitshell/theme/app.theme.dart';
+import 'package:splitshell/widgets/terminal.widgets.dart';
+import 'package:splitshell/widgets/window_switcher.widgets.dart';
 
 void main()
 {
@@ -61,6 +67,76 @@ void main()
 		expect(find.text('Insert'), findsNothing);
 		expect(find.text('No shell available'), findsOneWidget);
 		await tester.binding.setSurfaceSize(null);
+	});
+
+	testWidgets('navigazione veloce: ricerca, frecce, Invio, Esc', (WidgetTester tester) async
+	{
+		await tester.binding.setSurfaceSize(const Size(960, 640));
+		await tester.pumpWidget(ProviderScope(overrides: overrides(), child: const SplitShellApp()));
+		final container = ProviderScope.containerOf(tester.element(find.byType(SplitShellApp)));
+		final sessions = container.read(sessionsProvider.notifier);
+		SessionsState state() => container.read(sessionsProvider);
+
+		// main: main, logs. blog: main (ferma).
+		sessions.newWindow(name: 'logs');
+		final main = state().currentId!;
+		sessions.newSession();
+		final blog = state().currentId!;
+		sessions.renameSession(blog, 'blog');
+		sessions.selectSession(main);
+		sessions.stopSession(blog);
+
+		Future<void> toggle() async
+		{
+			container.read(windowSwitcherProvider.notifier).toggle();
+			await tester.pumpAndSettle();
+		}
+
+		// Parte dalla finestra corrente (logs): giù = finestra di blog, che viene avviata.
+		await toggle();
+		expect(find.byType(WindowSwitcher), findsOneWidget);
+		await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+		await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+		await tester.pumpAndSettle();
+		expect(find.byType(WindowSwitcher), findsNothing);
+		expect(state().currentId, blog);
+		expect(state().running, contains(blog));
+
+		// La ricerca guarda sessione e finestra insieme.
+		await toggle();
+		await tester.enterText(find.descendant(of: find.byType(WindowSwitcher), matching: find.byType(TextField)), 'main lo');
+		await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+		await tester.pumpAndSettle();
+		expect(state().currentWindow!.name, 'logs');
+
+		// Esc non cambia finestra. Ctrl+K la sostituisce.
+		await toggle();
+		await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+		await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+		await tester.pumpAndSettle();
+		expect(find.byType(WindowSwitcher), findsNothing);
+		expect(state().currentWindow!.name, 'logs');
+		await toggle();
+		container.read(commandPaletteProvider.notifier).toggle();
+		await tester.pumpAndSettle();
+		expect(find.byType(WindowSwitcher), findsNothing);
+		expect(container.read(commandPaletteProvider), isTrue);
+		await tester.binding.setSurfaceSize(null);
+	});
+
+	testWidgets('anteprima: non ridimensiona la shell', (WidgetTester tester) async
+	{
+		final terminal = Terminal()..resize(133, 41);
+		var resized = false;
+		terminal.onResize = (_, _, _, _) => resized = true;
+		await tester.pumpWidget(ProviderScope(
+			overrides: overrides(),
+			child: MaterialApp(theme: AppTheme.dark(), home: Center(child: SizedBox(width: 200, height: 90, child: TerminalPreview(terminal: terminal)))),
+		));
+		terminal.write('ciao\r\n' * 100);
+		await tester.pump();
+		expect(resized, isFalse);
+		expect((terminal.viewWidth, terminal.viewHeight), (133, 41));
 	});
 
 	test('rileva almeno una shell', ()

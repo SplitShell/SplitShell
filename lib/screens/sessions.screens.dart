@@ -12,6 +12,7 @@ import 'package:splitshell/widgets/pane_tree.widgets.dart';
 import 'package:splitshell/widgets/reveal_overlay.widgets.dart';
 import 'package:splitshell/widgets/sessions_sidebar.widgets.dart';
 import 'package:splitshell/widgets/status_bar.widgets.dart';
+import 'package:splitshell/widgets/window_switcher.widgets.dart';
 
 /// Sezione "Sessions": sessioni, finestre e pannelli di terminale.
 /// Le finestre sono nella barra di stato in basso (stile tmux).
@@ -33,12 +34,17 @@ class SessionsScreen extends ConsumerWidget
 		final focus = ref.watch(focusModeProvider);
 		final collapsed = ref.watch(settingsProvider.select((s) => s.sessionsSidebarCollapsed));
 		final paletteOpen = ref.watch(commandPaletteProvider);
+		final switcherOpen = ref.watch(windowSwitcherProvider);
 
-		// Palette chiusa: il focus torna al pannello attivo.
-		ref.listen(commandPaletteProvider, (previous, open)
+		// Palette o navigazione chiusa (e non sostituita dall'altra): il focus torna al pannello attivo.
+		void onOverlay(bool? previous, bool open)
 		{
-			if (previous == true && !open) ref.read(sessionsProvider.notifier).refocus();
-		});
+			if (previous != true || open) return;
+			if (ref.read(commandPaletteProvider) || ref.read(windowSwitcherProvider)) return;
+			ref.read(sessionsProvider.notifier).refocus();
+		}
+		ref.listen(commandPaletteProvider, onOverlay);
+		ref.listen(windowSwitcherProvider, onOverlay);
 
 		return Column(
 			crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -64,6 +70,7 @@ class SessionsScreen extends ConsumerWidget
 													children: [
 														Positioned.fill(child: _paneArea(context, ref)),
 														if (paletteOpen) ..._palette(ref),
+														if (switcherOpen) ..._switcher(ref),
 													],
 												),
 											),
@@ -107,16 +114,31 @@ class SessionsScreen extends ConsumerWidget
 		});
 	}
 
-	/// Palette Ctrl+K centrata in alto, con uno sfondo che la chiude al clic.
+	/// Sfondo trasparente sotto una finestra sospesa: la chiude al clic.
+	Widget _barrier(VoidCallback onTap)
+	{
+		return Positioned.fill(child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap));
+	}
+
+	/// Navigazione veloce (prefisso + w) al centro dell'area dei pannelli.
+	List<Widget> _switcher(WidgetRef ref)
+	{
+		return [
+			_barrier(() => ref.read(windowSwitcherProvider.notifier).close()),
+			const Positioned.fill(
+				child: Padding(
+					padding: EdgeInsets.all(AppMetrics.space12),
+					child: Center(child: WindowSwitcher()),
+				),
+			),
+		];
+	}
+
+	/// Palette Ctrl+K centrata in alto.
 	List<Widget> _palette(WidgetRef ref)
 	{
 		return [
-			Positioned.fill(
-				child: GestureDetector(
-					behavior: HitTestBehavior.opaque,
-					onTap: () => ref.read(commandPaletteProvider.notifier).close(),
-				),
-			),
+			_barrier(() => ref.read(commandPaletteProvider.notifier).close()),
 			const Positioned(
 				top: AppMetrics.space8,
 				left: 0,

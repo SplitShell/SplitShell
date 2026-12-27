@@ -10,6 +10,11 @@ import 'package:splitshell/theme/metrics.theme.dart';
 import 'package:splitshell/theme/terminal.theme.dart';
 import 'package:splitshell/theme/typography.theme.dart';
 
+TerminalStyle _terminalStyle(String fontFamily, double fontSize)
+{
+	return TerminalStyle(fontFamily: fontFamily, fontFamilyFallback: [AppFonts.mono, ...AppFonts.monoFallback], fontSize: fontSize);
+}
+
 /// Mostra una [TerminalSession]. La shell vive nella sessione, non nel widget.
 class TerminalPane extends ConsumerWidget
 {
@@ -32,11 +37,7 @@ class TerminalPane extends ConsumerWidget
 			focusNode: session.focusNode,
 			theme: terminalThemeFrom(context.palette),
 			padding: const EdgeInsets.fromLTRB(AppMetrics.space16, AppMetrics.space4, AppMetrics.space16, AppMetrics.space14),
-			textStyle: TerminalStyle(
-				fontFamily: fontFamily,
-				fontFamilyFallback: [AppFonts.mono, ...AppFonts.monoFallback],
-				fontSize: fontSize,
-			),
+			textStyle: _terminalStyle(fontFamily, fontSize),
 			// Desktop: legge i caratteri direttamente dai tasti (il canale di input testo non riceve le lettere).
 			hardwareKeyboardOnly: true,
 			onKeyEvent: onKeyEvent,
@@ -59,5 +60,81 @@ class TerminalPane extends ConsumerWidget
 		final data = await Clipboard.getData(Clipboard.kTextPlain);
 		final text = data?.text;
 		if (text != null) session.terminal.paste(text);
+	}
+}
+
+/// Miniatura viva di un terminale: stesso contenuto, rimpicciolito per stare nello spazio.
+/// Non riceve tasti né clic e non cambia la dimensione della shell ([TerminalView.autoResize] spento).
+class TerminalPreview extends ConsumerStatefulWidget
+{
+	final Terminal terminal;
+
+	const TerminalPreview({super.key, required this.terminal});
+
+	@override
+	ConsumerState<TerminalPreview> createState() => _TerminalPreviewState();
+}
+
+class _TerminalPreviewState extends ConsumerState<TerminalPreview>
+{
+	late (int, int) _size = _currentSize;
+
+	(int, int) get _currentSize => (widget.terminal.viewWidth, widget.terminal.viewHeight);
+
+	@override
+	void initState()
+	{
+		super.initState();
+		widget.terminal.addListener(_onOutput);
+	}
+
+	@override
+	void dispose()
+	{
+		widget.terminal.removeListener(_onOutput);
+		super.dispose();
+	}
+
+	/// Il testo si ridisegna da solo: serve ricostruire solo se il terminale vero ha cambiato dimensione.
+	void _onOutput()
+	{
+		if (mounted && _size != _currentSize) setState(() => _size = _currentSize);
+	}
+
+	@override
+	Widget build(BuildContext context)
+	{
+		final style = _terminalStyle(ref.watch(settingsProvider.select((s) => s.fontFamily)), ref.watch(settingsProvider.select((s) => s.fontSize)));
+		final cell = _cellSize(style);
+		final (columns, rows) = _size;
+
+		return IgnorePointer(
+			child: FittedBox(
+				alignment: Alignment.topLeft,
+				child: SizedBox(
+					width: columns * cell.width,
+					height: rows * cell.height,
+					child: TerminalView(
+						widget.terminal,
+						theme: terminalThemeFrom(context.palette),
+						textStyle: style,
+						textScaler: TextScaler.noScaling,
+						autoResize: false,
+						readOnly: true,
+						hardwareKeyboardOnly: true,
+					),
+				),
+			),
+		);
+	}
+
+	/// Misura di un carattere, calcolata come fa xterm.
+	static Size _cellSize(TerminalStyle style)
+	{
+		const sample = 'mmmmmmmmmm';
+		final painter = TextPainter(text: TextSpan(text: sample, style: style.toTextStyle()), textDirection: TextDirection.ltr)..layout();
+		final size = Size(painter.width / sample.length, painter.height);
+		painter.dispose();
+		return size;
 	}
 }

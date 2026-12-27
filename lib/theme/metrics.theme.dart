@@ -117,6 +117,12 @@ class AppMetrics
 	static const settingsCategoriesWidth = 236.0;
 	static const settingsContentMaxWidth = 780.0;
 	static const paletteWidth = 380.0;
+
+	/// Navigazione veloce tra le finestre (prefisso + w).
+	static const switcherMaxWidth = 1100.0;
+	static const switcherMaxHeight = 560.0;
+	static const switcherListWidth = 250.0;
+
 	static const dialogWidth = 480.0;
 
 	/// Elemento trascinato per riordinarlo: quanto si ingrandisce e quanto si alza.

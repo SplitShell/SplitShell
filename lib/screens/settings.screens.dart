@@ -63,6 +63,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen>
 		('Prefix  c', 'New window', 'In the current session'),
 		('Prefix  x', 'Close pane', 'Stops its shell'),
 		('Prefix  n / p', 'Next / previous window', 'Also Prefix + window number'),
+		('Prefix  w', 'Go to window', 'Every session and window, with a live preview'),
 		('Prefix  arrows', 'Move between panes', 'Also Alt + arrows'),
 		('Prefix  d', 'Detach', 'Hides the window, sessions keep running'),
 		('Prefix  r', 'Insert last command', 'The one suggested in the pane header after reopening (click it too)'),

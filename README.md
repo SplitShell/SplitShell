@@ -108,6 +108,7 @@ SplitShell is a terminal workspace for people who juggle many shells at once.
 | `Ctrl+B` then `c` | New window |
 | `Ctrl+B` then `x` | Close pane |
 | `Ctrl+B` then `n` / `p` / `1`…`9` | Next / previous / numbered window |
+| `Ctrl+B` then `w` | Go to any session or window, with a live preview |
 | `Ctrl+B` then arrows | Move between panes |
 | `Ctrl+B` then `d` | Detach (hide the window, sessions keep running) |
 | `F11` or `Ctrl+B` then `f` | Focus mode (only the terminals) |

@@ -107,6 +107,9 @@ class SessionsController extends Notifier<SessionsState>
 	/// Shell di un pannello (anche se non avviato).
 	ShellInfo? shellOf(PaneLeaf leaf) => findShell(ref.read(shellsProvider), leaf.shellId) ?? ref.read(defaultShellProvider);
 
+	/// Dimensione dell'area dei pannelli (per le proporzioni dell'anteprima).
+	Size get viewport => _viewport;
+
 	bool isRunning(String sessionId) => state.running.contains(sessionId);
 
 	/// Pannelli in cui sta girando un comando.
@@ -489,6 +492,7 @@ class SessionsController extends Notifier<SessionsState>
 	///   `d` nascondi (detach), `x` chiudi pannello, `n`/`p` finestra successiva/precedente,
 	///   `1`-`9` finestra N, frecce: cambia pannello, Ctrl+B: invia Ctrl+B alla shell.
 	/// - Ctrl+K: inserisci comando salvato. F11 (o prefisso + `f`): modalità Focus.
+	///   Prefisso + `w`: navigazione veloce tra sessioni e finestre, con anteprima.
 	///   Prefisso + `r`: inserisci il comando suggerito dopo la riapertura.
 	/// - Ctrl+Shift+E / O / W: dividi a destra / sotto / chiudi pannello.
 	/// - Alt+frecce: cambia pannello.
@@ -568,6 +572,8 @@ class SessionsController extends Notifier<SessionsState>
 				newWindow();
 			case 'f':
 				ref.read(focusModeProvider.notifier).toggle();
+			case 'w':
+				ref.read(windowSwitcherProvider.notifier).toggle();
 			case 'r':
 				recallLastCommand();
 			case 'd':
