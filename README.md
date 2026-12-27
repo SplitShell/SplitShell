@@ -145,14 +145,14 @@ script blocks and bash expansions.
 
 ### Download the latest release
 
-1. Download `SplitShell-<version>-windows-x64.zip` from the
+1. Download `SplitShell-<version>-windows-x64.tar.gz` from the
    [latest GitHub release](https://github.com/SplitShell/SplitShell/releases/latest)
    (also linked from [splitshell.app](https://splitshell.app)).
-2. Unzip it in any folder you like.
+2. Extract it in any folder you like.
 3. Run `SplitShell.exe`. To launch it like any other app, create a shortcut to it
    (desktop or Start menu) or pin it to the taskbar.
 
-No setup needed: the Visual C++ runtime files are already in the ZIP. Keep `SplitShell.exe` next to its DLLs
+No setup needed: the Visual C++ runtime files are already in the archive. Keep `SplitShell.exe` next to its DLLs
 and its `data/` folder, and move the whole folder if you want it somewhere else.
 
 ### Clone and build
@@ -258,5 +258,5 @@ Don't replace it with the pub.dev version.
 
 ## License
 
-Not decided yet. Until a license file is added, all rights are reserved by the author.
+SplitShell is released under the [MIT License](LICENSE).
 Fonts are distributed under the SIL Open Font License (see `assets/fonts/`).
