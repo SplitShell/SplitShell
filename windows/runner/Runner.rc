@@ -93,7 +93,7 @@ BEGIN
             VALUE "FileDescription", "SplitShell" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "SplitShell" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Alessio. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Alessio Velluso. MIT License." "\0"
             VALUE "OriginalFilename", "SplitShell.exe" "\0"
             VALUE "ProductName", "SplitShell" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"

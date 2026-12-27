@@ -1,5 +1,17 @@
 # Changelog
 
+<a name="1.4.0"></a>
+## 1.4.0 (2026-12-27)
+
+### Added
+
+- ✨ Prefix + W now shows preview for all the sessions and windows [[0752da8](https://github.com/SplitShell/SplitShell/commit/0752da846d91ec3a708e25a826b49e1e65698e96)]
+
+### Fixed
+
+- 🐛 Fixed scroll bug on pane [[d6372e5](https://github.com/SplitShell/SplitShell/commit/d6372e5575146fe3951104fbc3e147f437c6e190)]
+
+
 <a name="1.3.0"></a>
 ## 1.3.0 (2026-12-27)
 

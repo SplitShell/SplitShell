@@ -44,6 +44,8 @@ SplitShell is a terminal workspace for people who juggle many shells at once.
 - Windows are listed in the status bar at the bottom, tmux style.
 - Drag sessions and windows (in the sidebar or the status bar) to reorder them.
 - Split right / down, resize by dragging the gap between panes, move focus with the keyboard.
+- **Go to any window** (`Ctrl+B` then `w`): search every session and window, with a live preview of
+  its panes.
 - **Focus mode** (`F11` or `Ctrl+B` then `f`): hides everything but the terminals. Move the mouse
   to the top or bottom edge of the window to bring back the title bar or the status bar.
 - Each pane shows its shell and current folder (read from the prompt of PowerShell, cmd and Git Bash).
@@ -172,7 +174,7 @@ Clone the repository and run or build it with Flutter, as described in [Getting 
 
 ```bash
 git clone https://github.com/SplitShell/SplitShell.git
-cd SplitShell/splitshell
+cd SplitShell
 flutter pub get
 flutter run -d windows
 ```
@@ -201,7 +203,7 @@ Everything lives in plain JSON files under `%APPDATA%\SplitShell`:
 | File | Content |
 |---|---|
 | `commands.json` | Saved commands |
-| `sessions.json` | Sessions, windows, pane layout and working folders |
+| `sessions.json` | Sessions, windows, pane layout, working folders and the last command of each pane |
 | `settings.json` | Preferences |
 
 Files are written atomically (temporary file + rename). A file that can't be parsed is
@@ -253,7 +255,6 @@ Don't replace it with the pub.dev version.
 
 ## Roadmap
 
-- Light theme
 - Linux and macOS testing and packaging
 - Windows installer (coming soon)
 

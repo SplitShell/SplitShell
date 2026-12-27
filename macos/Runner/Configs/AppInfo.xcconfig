@@ -11,4 +11,4 @@ PRODUCT_NAME = SplitShell
 PRODUCT_BUNDLE_IDENTIFIER = app.splitshell
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 Alessio. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Alessio Velluso. MIT License.
