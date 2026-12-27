@@ -1,5 +1,13 @@
 # Changelog
 
+<a name="1.4.1"></a>
+## 1.4.1 (2026-12-27)
+
+### Fixed
+
+- 🐛 Patched xterm locally for scroll bug [[2c32d69](https://github.com/SplitShell/SplitShell/commit/2c32d6942887ab36c257e1070ce67383a31e10d5)]
+
+
 <a name="1.4.0"></a>
 ## 1.4.0 (2026-12-27)
 

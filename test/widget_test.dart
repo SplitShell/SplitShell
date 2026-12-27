@@ -184,6 +184,45 @@ void main()
 		await tester.pump();
 	});
 
+	testWidgets('rotellina: funziona ancora dopo un cambio di scala dello schermo', (WidgetTester tester) async
+	{
+		addTearDown(tester.view.reset);
+		final session = TerminalSession(id: 'p', shell: const ShellInfo(id: 'x', name: 'x', executable: 'x'));
+		final sent = <String>[];
+		session.terminal.onOutput = sent.add;
+		await tester.pumpWidget(ProviderScope(
+			overrides: overrides(),
+			child: MaterialApp(theme: AppTheme.dark(), home: TerminalPane(session: session)),
+		));
+		session.terminal.write('\x1b[?1049h\x1b[?1003h\x1b[?1006h');
+		await tester.pump();
+
+		final mouse = TestPointer(1, PointerDeviceKind.mouse);
+		Future<String> wheelUp() async
+		{
+			sent.clear();
+			final render = tester.state<TerminalViewState>(find.byType(TerminalView)).renderTerminal;
+			await tester.sendEventToBinding(mouse.hover(tester.getCenter(find.byType(TerminalView))));
+			await tester.sendEventToBinding(mouse.scroll(Offset(0, -render.lineHeight * 10)));
+			await tester.pump();
+			return sent.join();
+		}
+		expect(await wheelUp(), contains('\x1b[<64;'));
+
+		// Finestra spostata su un monitor con un'altra scala: Flutter sostituisce la posizione di scorrimento.
+		for (final ratio in [1.5, 1.0])
+		{
+			tester.view.devicePixelRatio = ratio;
+			await tester.pump();
+			// Solo rotellina in su: niente eventi arretrati o nella direzione sbagliata.
+			expect(await wheelUp(), allOf(contains('\x1b[<64;'), isNot(contains('\x1b[<65;'))), reason: 'scala $ratio');
+		}
+
+		await tester.pumpWidget(const SizedBox.shrink());
+		session.dispose();
+		await tester.pump();
+	});
+
 	testWidgets('dimensione in ritardo da Windows: ignorata, lo scorrimento continua', (WidgetTester tester) async
 	{
 		final session = TerminalSession(id: 'p', shell: const ShellInfo(id: 'x', name: 'x', executable: 'x'));
