@@ -9,6 +9,7 @@ import 'package:flutter_pty/flutter_pty.dart';
 import 'package:xterm/xterm.dart';
 
 import 'package:splitshell/services/mouse.services.dart';
+import 'package:splitshell/services/powershell.services.dart';
 import 'package:splitshell/services/process.services.dart';
 import 'package:splitshell/services/prompt.services.dart';
 import 'package:splitshell/services/utils.services.dart';
@@ -104,7 +105,7 @@ class TerminalSession
 		{
 			pty = Pty.start(
 				shell.executable,
-				arguments: shell.arguments,
+				arguments: [...shell.arguments, if (shell.id == 'powershell' && !shell.isCustom) ...PowerShellService.fullTablesArguments],
 				workingDirectory: dir != null && Directory(dir).existsSync() ? dir : null,
 				// flutter_pty copia solo poche variabili: senza tutto l'ambiente PowerShell non parte.
 				// Il tipo di terminale però è il nostro, non quello da cui è partita l'app.
