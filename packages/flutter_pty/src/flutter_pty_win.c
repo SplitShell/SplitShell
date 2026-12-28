@@ -224,6 +224,10 @@ static DWORD WINAPI read_loop(LPVOID arg)
         Dart_PostCObject_DL(options->port, &result);
     }
 
+    // SplitShell patch: this thread is the only user of the pipe.
+    CloseHandle(options->fd);
+    free(options);
+
     return 0;
 }
 
@@ -269,6 +273,8 @@ static DWORD WINAPI wait_exit_thread(LPVOID arg)
     CloseHandle(options->hMutex);
 
     Dart_PostInteger_DL(options->port, exit_code);
+
+    free(options);
 
     return 0;
 }
@@ -425,9 +431,13 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
         return NULL;
     }
 
-    // free(startupInfo.lpAttributeList);
-
-    // CloseHandle(processInfo.hThread);
+    // SplitShell patch: these were never released. The pseudo console has its own
+    // copy of its pipe ends; keeping ours open, the read thread would never end.
+    DeleteProcThreadAttributeList(startupInfo.lpAttributeList);
+    free(startupInfo.lpAttributeList);
+    CloseHandle(processInfo.hThread);
+    CloseHandle(inputReadSide);
+    CloseHandle(outputWriteSide);
 
     HANDLE mutex = CreateSemaphore(
         NULL, // default security attributes
@@ -455,6 +465,30 @@ FFI_PLUGIN_EXPORT PtyHandle *pty_create(PtyOptions *options)
     pty->hMutex = mutex;
 
     return pty;
+}
+
+static DWORD WINAPI close_console_thread(LPVOID arg)
+{
+    ClosePseudoConsole((HPCON)arg);
+    return 0;
+}
+
+// SplitShell patch: releases a pty whose process has ended. Without it each closed
+// terminal left a conhost.exe running until the app was closed.
+// Must be called on the thread that uses [handle], which is not valid anymore after.
+FFI_PLUGIN_EXPORT void pty_close(PtyHandle *handle)
+{
+    CloseHandle(handle->inputWriteSide);
+
+    // On older versions of Windows it waits for the last output to be read.
+    HANDLE thread = CreateThread(NULL, 0, close_console_thread, handle->hPty, 0, NULL);
+
+    if (thread != NULL)
+    {
+        CloseHandle(thread);
+    }
+
+    free(handle);
 }
 
 FFI_PLUGIN_EXPORT void pty_write(PtyHandle *handle, char *buffer, int length)

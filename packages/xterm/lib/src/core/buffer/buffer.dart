@@ -239,6 +239,7 @@ class Buffer {
       if (_cursorY == _marginBottom) {
         if (marginTop == 0 && !isAltBuffer) {
           lines.insert(absoluteMarginBottom + 1, _newEmptyLine());
+          _packLastScrolled();
         } else {
           scrollUp(1);
         }
@@ -255,11 +256,17 @@ class Buffer {
         scrollUp(1);
       } else {
         lines.push(_newEmptyLine());
+        _packLastScrolled();
       }
     } else {
       // there're still lines so we simply move cursor down.
       moveCursorY(1);
     }
+  }
+
+  /// SplitShell patch: the line that just left the screen will hardly change.
+  void _packLastScrolled() {
+    if (scrollBack > 0) lines[scrollBack - 1].pack();
   }
 
   void lineFeed() {
@@ -474,6 +481,13 @@ class Buffer {
         lines.replaceWith(reflowResult);
       } else {
         lines.forEach((item) => item.resize(newWidth));
+      }
+    }
+
+    // SplitShell patch: resizing may unpack lines or move them off the screen.
+    if (!isAltBuffer) {
+      for (var i = lines.length - newHeight - 1; i >= 0; i--) {
+        lines[i].pack();
       }
     }
   }

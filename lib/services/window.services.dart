@@ -3,6 +3,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'package:splitshell/theme/metrics.theme.dart';
@@ -15,6 +16,10 @@ class AppWindow
 
 	static Window? _window;
 	static bool _allowClose = false;
+
+	/// Limite della cache grafica (Flutter ne userebbe più di 50 MB).
+	/// Vale solo per Skia (vedi windows/runner/main.cpp): con altri motori grafici non ha effetto.
+	static const _graphicsCacheBytes = 16 * 1024 * 1024;
 
 	/// Chiamato quando l'utente chiude la finestra (X, Alt+F4).
 	static VoidCallback? onCloseRequested;
@@ -35,6 +40,7 @@ class AppWindow
 		final window = WindowManager.instance.getCurrent();
 		if (window == null) return;
 		_window = window;
+		SystemChannels.skia.invokeMethod<void>('Skia.setResourceCacheMaxBytes', _graphicsCacheBytes).ignore();
 
 		window.title = 'SplitShell';
 		// Su Linux la cornice è già tolta dal runner (linux/runner/my_application.cc).

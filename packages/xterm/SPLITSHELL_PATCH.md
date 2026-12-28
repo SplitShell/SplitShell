@@ -29,4 +29,13 @@ Test: `test/selection_test.dart`.
 
 Test: `test/clipboard_test.dart`.
 
+**Memoria** (`core/buffer/line.dart`, `core/buffer/buffer.dart`, `ui/paragraph_cache.dart`, `ui/painter.dart`, `ui/render.dart`):
+- le righe occupano solo le celle scritte e, uscite dallo schermo, vengono compattate
+  (1-4 byte per carattere, colori una volta per tratto invece di 16 byte per cella);
+- cache dei caratteri disegnati: una per tutti i terminali con lo stesso font (prima una per pannello), massimo
+  1.024 elementi invece di 10.240, liberati subito quando si scartano;
+- lo sfondo non conta più nella cache e gli spazi non si disegnano.
+
+Test: `test/memory_test.dart`.
+
 Cartelle `bin/`, `example/`, `media/`, `script/`, `test/` e dipendenze di sviluppo rimosse.

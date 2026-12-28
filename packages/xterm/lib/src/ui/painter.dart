@@ -24,15 +24,25 @@ class TerminalPainter {
   /// The cached for cells in the terminal. Should be cleared when the same
   /// cell no longer produces the same visual output. For example, when
   /// [_textStyle] is changed, or when the system font changes.
-  final _paragraphCache = ParagraphCache(10240);
+  late var _paragraphCache = ParagraphCache.acquire(_textStyle, _textScaler);
+
+  void _changeFont() {
+    final old = _paragraphCache;
+    _paragraphCache = ParagraphCache.acquire(_textStyle, _textScaler);
+    old.release();
+    _cellSize = _measureCharSize();
+  }
+
+  void dispose() {
+    _paragraphCache.release();
+  }
 
   TerminalStyle get textStyle => _textStyle;
   TerminalStyle _textStyle;
   set textStyle(TerminalStyle value) {
     if (value == _textStyle) return;
     _textStyle = value;
-    _cellSize = _measureCharSize();
-    _paragraphCache.clear();
+    _changeFont();
   }
 
   TextScaler get textScaler => _textScaler;
@@ -40,8 +50,7 @@ class TerminalPainter {
   set textScaler(TextScaler value) {
     if (value == _textScaler) return;
     _textScaler = value;
-    _cellSize = _measureCharSize();
-    _paragraphCache.clear();
+    _changeFont();
   }
 
   TerminalTheme get theme => _theme;
@@ -50,7 +59,6 @@ class TerminalPainter {
     if (value == _theme) return;
     _theme = value;
     _colorPalette = PaletteBuilder(value).build();
-    _paragraphCache.clear();
   }
 
   Size _measureCharSize() {
@@ -172,22 +180,32 @@ class TerminalPainter {
   @pragma('vm:prefer-inline')
   void paintCellForeground(Canvas canvas, Offset offset, CellData cellData) {
     final charCode = cellData.content & CellContent.codepointMask;
-    if (charCode == 0) return;
+    final cellFlags = cellData.flags;
+    // SplitShell patch: a space draws nothing, unless it is underlined.
+    if (charCode == 0 ||
+        charCode == 0x20 && cellFlags & CellFlags.underline == 0) {
+      return;
+    }
 
-    final cacheKey = cellData.getHash() ^ _textScaler.hashCode;
+    var color = cellFlags & CellFlags.inverse == 0
+        ? resolveForegroundColor(cellData.foreground)
+        : resolveBackgroundColor(cellData.background);
+
+    if (cellFlags & CellFlags.faint != 0) {
+      color = color.withOpacity(0.5);
+    }
+
+    // SplitShell patch: only what changes the glyph, without collisions: color
+    // (32 bits), character (21) and style (3). The original also counted the
+    // background, laying out the same character again for each one.
+    final cacheKey = color.toARGB32() |
+        charCode << 32 |
+        (cellFlags & CellFlags.bold != 0 ? 1 << 53 : 0) |
+        (cellFlags & CellFlags.italic != 0 ? 1 << 54 : 0) |
+        (cellFlags & CellFlags.underline != 0 ? 1 << 55 : 0);
     var paragraph = _paragraphCache.getLayoutFromCache(cacheKey);
 
     if (paragraph == null) {
-      final cellFlags = cellData.flags;
-
-      var color = cellFlags & CellFlags.inverse == 0
-          ? resolveForegroundColor(cellData.foreground)
-          : resolveBackgroundColor(cellData.background);
-
-      if (cellData.flags & CellFlags.faint != 0) {
-        color = color.withOpacity(0.5);
-      }
-
       final style = _textStyle.toTextStyle(
         color: color,
         bold: cellFlags & CellFlags.bold != 0,

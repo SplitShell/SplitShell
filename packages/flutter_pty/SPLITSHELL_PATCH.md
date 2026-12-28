@@ -13,6 +13,8 @@ Cercare `SplitShell patch` nei file.
 2. **UTF-8**: riga di comando, ambiente e cartella di lavoro ora sono convertiti
    correttamente in UTF-16 (prima i caratteri non ASCII si rompevano).
 3. **Sleep(1000)** rimosso: bloccava l'interfaccia per 1 secondo a ogni nuovo terminale.
+4. **Chiusura**: alla fine della shell si libera tutto (`pty_close`). Prima ogni pannello chiuso lasciava
+   acceso un `conhost.exe`, con un thread e le sue risorse, fino alla chiusura dell'app.
 
 ## Modifiche Linux/macOS (`src/flutter_pty_unix.c`, `src/forkpty.c`)
 

@@ -28,6 +28,10 @@ final _init = () {
   return _bindings.Dart_InitializeApiDL(NativeApi.initializeApiDLData);
 }();
 
+/// SplitShell patch: only in the Windows library.
+final _ptyClose = _dylib.lookupFunction<Void Function(Pointer<PtyHandle>),
+    void Function(Pointer<PtyHandle>)>('pty_close');
+
 void _ensureInitialized() {
   if (_init != 0) {
     throw StateError('Failed to initialize native bindings');
@@ -167,10 +171,11 @@ class Pty {
   Future<int> get exitCode => _exitCodeCompleter.future;
 
   /// The process id of the process running in the pseudo-terminal.
-  int get pid => _bindings.pty_getpid(_handle);
+  late final int pid = _bindings.pty_getpid(_handle);
 
   /// Write data to the pseudo-terminal.
   void write(Uint8List data) {
+    if (_closed) return;
     final buf = malloc<Int8>(data.length);
     buf.asTypedList(data.length).setAll(0, data);
     _bindings.pty_write(_handle, buf.cast(), data.length);
@@ -179,6 +184,7 @@ class Pty {
 
   /// Resize the pseudo-terminal.
   void resize(int rows, int cols) {
+    if (_closed) return;
     _bindings.pty_resize(_handle, rows, cols);
   }
 
@@ -188,6 +194,7 @@ class Pty {
   /// Linux and OS X. The default signal is [ProcessSignal.sigterm]
   /// which will normally terminate the process.
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
+    if (_closed) return false;
     return Process.killPid(pid, signal);
   }
 
@@ -195,10 +202,21 @@ class Pty {
   /// This is needed when ackRead is set to true as the pty will wait for this signal to happen
   /// before any additional data is sent.
   void ackRead() {
+    if (_closed) return;
     _bindings.pty_ack_read(_handle);
   }
 
+  /// SplitShell patch: true when the process has ended and, on Windows, the
+  /// native handle has been released.
+  var _closed = false;
+
   void _onExitCode(dynamic exitCode) {
+    if (Platform.isWindows) {
+      // The pid could be reused by the system: it has to be read before.
+      pid;
+      _closed = true;
+      _ptyClose(_handle);
+    }
     _stdoutPort.close();
     _exitPort.close();
     _exitCodeCompleter.complete(exitCode);

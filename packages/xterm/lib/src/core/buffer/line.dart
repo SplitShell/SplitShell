@@ -1,4 +1,4 @@
-import 'dart:math' show min;
+import 'dart:math' show max, min;
 import 'dart:typed_data';
 
 import 'package:xterm/src/core/buffer/cell_offset.dart';
@@ -17,82 +17,170 @@ const _cellAttributes = 2;
 
 const _cellContent = 3;
 
+/// SplitShell patch: cells are allocated only up to the last one written, and
+/// lines that leave the screen are packed (see [pack]). The original always
+/// kept 16 bytes for each cell, for at least 64 cells: tens of MB per terminal.
 class BufferLine with IndexedItem {
   BufferLine(
     this._length, {
     this.isWrapped = false,
-  }) : _data = Uint32List(_calcCapacity(_length) * _cellSize);
+  });
+
+  static final _noData = Uint32List(0);
 
   int _length;
 
-  Uint32List _data;
+  /// The first cells of the line, the missing ones are empty. Has no elements
+  /// if the line is packed.
+  Uint32List _data = _noData;
 
-  Uint32List get data => _data;
+  /// The cells of the line, if it is packed.
+  _PackedCells? _packed;
+
+  Uint32List get data {
+    _reserve(_length);
+    return _data;
+  }
 
   var isWrapped = false;
 
   int get length => _length;
 
-  final _anchors = <CellAnchor>[];
+  static const _noAnchors = <CellAnchor>[];
+
+  /// Most lines never have anchors: the list is created with the first one.
+  List<CellAnchor> _anchors = _noAnchors;
 
   List<CellAnchor> get anchors => _anchors;
 
-  int getForeground(int index) {
-    return _data[index * _cellSize + _cellForeground];
+  void _addAnchor(CellAnchor anchor) {
+    if (identical(_anchors, _noAnchors)) _anchors = [];
+    _anchors.add(anchor);
   }
 
-  int getBackground(int index) {
-    return _data[index * _cellSize + _cellBackground];
+  /// Number of cells stored, the next ones are empty.
+  int get _stored => _packed?.length ?? _data.length ~/ _cellSize;
+
+  /// Makes the first [cells] cells writable.
+  @pragma('vm:prefer-inline')
+  void _reserve(int cells) {
+    if (cells * _cellSize > _data.length || _packed != null) _grow(cells);
   }
 
-  int getAttributes(int index) {
-    return _data[index * _cellSize + _cellAttributes];
+  void _grow(int cells) {
+    final packed = _packed;
+    if (packed != null) cells = max(cells, packed.length);
+
+    var capacity = max(_data.length ~/ _cellSize, 32);
+    while (capacity < cells) {
+      capacity *= 2;
+    }
+    // Never more than needed: the length of the line is its usual limit.
+    capacity = max(min(capacity, _length), cells);
+
+    if (packed != null) {
+      _data = Uint32List(capacity * _cellSize);
+      packed.copyTo(_data);
+      _packed = null;
+    } else if (capacity * _cellSize > _data.length) {
+      _data = Uint32List(capacity * _cellSize)..setAll(0, _data);
+    }
   }
 
-  int getContent(int index) {
-    return _data[index * _cellSize + _cellContent];
+  /// Stores the line in as little memory as possible. To be called on lines
+  /// that are not likely to change; writing on them unpacks them.
+  void pack() {
+    if (_packed != null) return;
+
+    var cells = min(_data.length ~/ _cellSize, _length);
+    while (cells > 0 && _isEmptyCell(cells - 1)) {
+      cells--;
+    }
+
+    _packed = cells == 0 ? null : _PackedCells(_data, cells);
+    _data = _noData;
   }
+
+  bool _isEmptyCell(int index) {
+    final offset = index * _cellSize;
+    return _data[offset] |
+            _data[offset + 1] |
+            _data[offset + 2] |
+            _data[offset + 3] ==
+        0;
+  }
+
+  @pragma('vm:prefer-inline')
+  int _get(int index, int field) {
+    final offset = index * _cellSize + field;
+    if (offset < _data.length) return _data[offset];
+    return _packed?.get(index, field) ?? 0;
+  }
+
+  @pragma('vm:prefer-inline')
+  void _set(int index, int field, int value) {
+    _reserve(index + 1);
+    _data[index * _cellSize + field] = value;
+  }
+
+  int getForeground(int index) => _get(index, _cellForeground);
+
+  int getBackground(int index) => _get(index, _cellBackground);
+
+  int getAttributes(int index) => _get(index, _cellAttributes);
+
+  int getContent(int index) => _get(index, _cellContent);
 
   int getCodePoint(int index) {
-    return _data[index * _cellSize + _cellContent] & CellContent.codepointMask;
+    return _get(index, _cellContent) & CellContent.codepointMask;
   }
 
   int getWidth(int index) {
-    return _data[index * _cellSize + _cellContent] >> CellContent.widthShift;
+    return _get(index, _cellContent) >> CellContent.widthShift;
   }
 
   void getCellData(int index, CellData cellData) {
     final offset = index * _cellSize;
-    cellData.foreground = _data[offset + _cellForeground];
-    cellData.background = _data[offset + _cellBackground];
-    cellData.flags = _data[offset + _cellAttributes];
-    cellData.content = _data[offset + _cellContent];
+    if (offset < _data.length) {
+      cellData.foreground = _data[offset + _cellForeground];
+      cellData.background = _data[offset + _cellBackground];
+      cellData.flags = _data[offset + _cellAttributes];
+      cellData.content = _data[offset + _cellContent];
+      return;
+    }
+
+    final packed = _packed;
+    if (packed != null) {
+      packed.getCellData(index, cellData);
+      return;
+    }
+
+    cellData.foreground = 0;
+    cellData.background = 0;
+    cellData.flags = 0;
+    cellData.content = 0;
   }
 
   CellData createCellData(int index) {
     final cellData = CellData.empty();
-    final offset = index * _cellSize;
-    _data[offset + _cellForeground] = cellData.foreground;
-    _data[offset + _cellBackground] = cellData.background;
-    _data[offset + _cellAttributes] = cellData.flags;
-    _data[offset + _cellContent] = cellData.content;
+    setCellData(index, cellData);
     return cellData;
   }
 
   void setForeground(int index, int value) {
-    _data[index * _cellSize + _cellForeground] = value;
+    _set(index, _cellForeground, value);
   }
 
   void setBackground(int index, int value) {
-    _data[index * _cellSize + _cellBackground] = value;
+    _set(index, _cellBackground, value);
   }
 
   void setAttributes(int index, int value) {
-    _data[index * _cellSize + _cellAttributes] = value;
+    _set(index, _cellAttributes, value);
   }
 
   void setContent(int index, int value) {
-    _data[index * _cellSize + _cellContent] = value;
+    _set(index, _cellContent, value);
   }
 
   void setCodePoint(int index, int char) {
@@ -101,6 +189,7 @@ class BufferLine with IndexedItem {
   }
 
   void setCell(int index, int char, int witdh, CursorStyle style) {
+    _reserve(index + 1);
     final offset = index * _cellSize;
     _data[offset + _cellForeground] = style.foreground;
     _data[offset + _cellBackground] = style.background;
@@ -109,6 +198,7 @@ class BufferLine with IndexedItem {
   }
 
   void setCellData(int index, CellData cellData) {
+    _reserve(index + 1);
     final offset = index * _cellSize;
     _data[offset + _cellForeground] = cellData.foreground;
     _data[offset + _cellBackground] = cellData.background;
@@ -117,6 +207,12 @@ class BufferLine with IndexedItem {
   }
 
   void eraseCell(int index, CursorStyle style) {
+    // Missing cells are already empty: only a style has to be stored.
+    if (index >= _stored &&
+        style.foreground | style.background | style.attrs == 0) {
+      return;
+    }
+    _reserve(index + 1);
     final offset = index * _cellSize;
     _data[offset + _cellForeground] = style.foreground;
     _data[offset + _cellBackground] = style.background;
@@ -125,6 +221,8 @@ class BufferLine with IndexedItem {
   }
 
   void resetCell(int index) {
+    if (index >= _stored) return;
+    _reserve(index + 1);
     final offset = index * _cellSize;
     _data[offset + _cellForeground] = 0;
     _data[offset + _cellBackground] = 0;
@@ -158,6 +256,7 @@ class BufferLine with IndexedItem {
     assert(count >= 0 && start + count <= _length);
 
     style ??= CursorStyle.empty;
+    _reserve(_length);
 
     if (start + count < _length) {
       final moveStart = start * _cellSize;
@@ -192,6 +291,7 @@ class BufferLine with IndexedItem {
   /// Inserts [count] cells at [start]. New cells are initialized with [style].
   void insertCells(int start, int count, [CursorStyle? style]) {
     style ??= CursorStyle.empty;
+    _reserve(_length);
 
     if (start > 0 && getWidth(start - 1) == 2) {
       eraseCell(start - 1, style);
@@ -237,16 +337,6 @@ class BufferLine with IndexedItem {
       return;
     }
 
-    if (length > _length) {
-      final newBufferSize = _calcCapacity(length) * _cellSize;
-
-      if (newBufferSize > _data.length) {
-        final newBuffer = Uint32List(newBufferSize);
-        newBuffer.setRange(0, _data.length, _data);
-        _data = newBuffer;
-      }
-    }
-
     _length = length;
 
     for (var i = 0; i < _anchors.length; i++) {
@@ -260,7 +350,7 @@ class BufferLine with IndexedItem {
   /// Returns the offset of the last cell that has content from the start of
   /// the line.
   int getTrimmedLength([int? cols]) {
-    final maxCols = _data.length ~/ _cellSize;
+    final maxCols = _stored;
 
     if (cols == null || cols > maxCols) {
       cols = maxCols;
@@ -289,6 +379,8 @@ class BufferLine with IndexedItem {
   /// line.
   void copyFrom(BufferLine src, int srcCol, int dstCol, int len) {
     resize(dstCol + len);
+    src._reserve(srcCol + len);
+    _reserve(dstCol + len);
 
     // data.setRange(
     //   dstCol * _cellSize,
@@ -302,25 +394,6 @@ class BufferLine with IndexedItem {
     for (var i = 0; i < len * _cellSize; i++) {
       _data[dstOffset++] = src._data[srcOffset++];
     }
-  }
-
-  static int _calcCapacity(int length) {
-    assert(length >= 0);
-
-    var capacity = 64;
-
-    if (length < 256) {
-      while (capacity < length) {
-        capacity *= 2;
-      }
-    } else {
-      capacity = 256;
-      while (capacity < length) {
-        capacity += 32;
-      }
-    }
-
-    return capacity;
   }
 
   String getText([int? from, int? to]) {
@@ -354,7 +427,7 @@ class BufferLine with IndexedItem {
 
   CellAnchor createAnchor(int offset) {
     final anchor = CellAnchor(offset, owner: this);
-    _anchors.add(anchor);
+    _addAnchor(anchor);
     return anchor;
   }
 
@@ -367,6 +440,147 @@ class BufferLine with IndexedItem {
   @override
   String toString() {
     return getText();
+  }
+}
+
+/// SplitShell patch: read-only cells of a packed [BufferLine]. Characters take 1,
+/// 2 or 4 bytes each, colors and attributes are stored once for each run of
+/// cells that share them.
+class _PackedCells {
+  _PackedCells(Uint32List data, this.length)
+      : _contents = _packContents(data, length),
+        _runs = _packRuns(data, length);
+
+  final int length;
+
+  /// Characters. [Uint8List] and [Uint16List] use their own format, see [_decode].
+  final List<int> _contents;
+
+  /// [_runSize] elements for each run: index of the cell after the last one,
+  /// foreground, background, attributes. Null if all the cells have no style.
+  final Uint32List? _runs;
+
+  static const _runSize = 4;
+
+  static const _singleWidth = 1 << CellContent.widthShift;
+
+  /// Bits for the code point in the 16 bits format, followed by the width.
+  static const _shortBits = 14;
+
+  static List<int> _packContents(Uint32List data, int length) {
+    var fits8 = true;
+    var fits16 = true;
+    for (var i = 0; i < length; i++) {
+      final content = data[i * _cellSize + _cellContent];
+      if (content == 0) continue;
+      final codePoint = content & CellContent.codepointMask;
+      final width = content >> CellContent.widthShift;
+      if (codePoint == 0 || codePoint > 0xff || width != 1) fits8 = false;
+      if (codePoint >= 1 << _shortBits || width > 3) {
+        fits16 = false;
+        break;
+      }
+    }
+
+    final List<int> contents = !fits16
+        ? Uint32List(length)
+        : fits8
+            ? Uint8List(length)
+            : Uint16List(length);
+    for (var i = 0; i < length; i++) {
+      final content = data[i * _cellSize + _cellContent];
+      final codePoint = content & CellContent.codepointMask;
+      final width = content >> CellContent.widthShift;
+      contents[i] = !fits16
+          ? content
+          : fits8
+              ? codePoint
+              : codePoint | width << _shortBits;
+    }
+    return contents;
+  }
+
+  static Uint32List? _packRuns(Uint32List data, int length) {
+    bool sameStyle(int a, int b) =>
+        data[a] == data[b] &&
+        data[a + 1] == data[b + 1] &&
+        data[a + 2] == data[b + 2];
+
+    var count = 1;
+    for (var i = 1; i < length; i++) {
+      if (!sameStyle(i * _cellSize, (i - 1) * _cellSize)) count++;
+    }
+    if (count == 1 && data[0] | data[1] | data[2] == 0) return null;
+
+    final runs = Uint32List(count * _runSize);
+    var run = 0;
+    for (var i = 1; i <= length; i++) {
+      final offset = (i - 1) * _cellSize;
+      if (i < length && sameStyle(i * _cellSize, offset)) continue;
+      runs[run] = i;
+      runs[run + 1] = data[offset + _cellForeground];
+      runs[run + 2] = data[offset + _cellBackground];
+      runs[run + 3] = data[offset + _cellAttributes];
+      run += _runSize;
+    }
+    return runs;
+  }
+
+  int _decode(int index) {
+    final contents = _contents;
+    final value = contents[index];
+    if (contents is Uint8List) return value == 0 ? 0 : value | _singleWidth;
+    if (contents is Uint16List) {
+      return value & (1 << _shortBits) - 1 |
+          value >> _shortBits << CellContent.widthShift;
+    }
+    return value;
+  }
+
+  /// Offset in [_runs] of the run of the cell at [index].
+  int _runOf(Uint32List runs, int index) {
+    var run = 0;
+    while (runs[run] <= index) {
+      run += _runSize;
+    }
+    return run;
+  }
+
+  int get(int index, int field) {
+    if (index >= length) return 0;
+    if (field == _cellContent) return _decode(index);
+    final runs = _runs;
+    return runs == null ? 0 : runs[_runOf(runs, index) + 1 + field];
+  }
+
+  void getCellData(int index, CellData cellData) {
+    final runs = _runs;
+    if (runs == null || index >= length) {
+      cellData.foreground = 0;
+      cellData.background = 0;
+      cellData.flags = 0;
+    } else {
+      final run = _runOf(runs, index);
+      cellData.foreground = runs[run + 1];
+      cellData.background = runs[run + 2];
+      cellData.flags = runs[run + 3];
+    }
+    cellData.content = index >= length ? 0 : _decode(index);
+  }
+
+  void copyTo(Uint32List data) {
+    final runs = _runs;
+    var run = 0;
+    for (var i = 0; i < length; i++) {
+      final offset = i * _cellSize;
+      if (runs != null) {
+        if (runs[run] <= i) run += _runSize;
+        data[offset + _cellForeground] = runs[run + 1];
+        data[offset + _cellBackground] = runs[run + 2];
+        data[offset + _cellAttributes] = runs[run + 3];
+      }
+      data[offset + _cellContent] = _decode(i);
+    }
   }
 }
 
@@ -403,7 +617,7 @@ class CellAnchor {
   void reparent(BufferLine owner, int offset) {
     _owner?._anchors.remove(this);
     _owner = owner;
-    _owner?._anchors.add(this);
+    owner._addAnchor(this);
     _offset = offset;
   }
 
