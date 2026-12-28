@@ -182,7 +182,9 @@ class Buffer {
   /// Erases the line from the cursor to the end of the line, including the
   /// cursor position.
   void eraseLineFromCursor() {
-    currentLine.isWrapped = false;
+    // SplitShell patch: the start of the line stays, so it still continues the
+    // previous one.
+    if (_cursorX == 0) currentLine.isWrapped = false;
     currentLine.eraseRange(_cursorX, viewWidth, terminal.cursor);
   }
 
@@ -563,7 +565,11 @@ class Buffer {
 
     range = range.normalized;
 
-    final builder = StringBuffer();
+    // SplitShell patch: programs often fill lines with spaces up to the edge.
+    // They are removed at the end of each line, unless the line continues below
+    // or the selection stops there on purpose.
+    final result = StringBuffer();
+    var text = '';
 
     for (var segment in range.toSegments()) {
       if (segment.line < 0 || segment.line >= height) {
@@ -573,12 +579,20 @@ class Buffer {
       if (!(segment.line == range.begin.y ||
           segment.line == 0 ||
           line.isWrapped)) {
-        builder.write("\n");
+        result.write(text.trimRight());
+        result.write("\n");
+        text = '';
       }
-      builder.write(line.getText(segment.start, segment.end));
+      text += line.getText(segment.start, segment.end);
+      if (segment.end == null || segment.end! >= viewWidth) {
+        final next = segment.line + 1;
+        final continues = next < height && lines[next].isWrapped;
+        if (!continues) text = text.trimRight();
+      }
     }
 
-    return builder.toString();
+    result.write(text);
+    return result.toString();
   }
 
   /// Returns a debug representation of the buffer.

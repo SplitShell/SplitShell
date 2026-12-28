@@ -332,11 +332,19 @@ class BufferLine with IndexedItem {
       to = _length;
     }
 
+    // SplitShell patch: cells skipped by moving the cursor are empty, but on
+    // screen they are spaces. They are written only if some text follows.
     final builder = StringBuffer();
+    var gap = 0;
     for (var i = from; i < to; i++) {
       final codePoint = getCodePoint(i);
       final width = getWidth(i);
-      if (codePoint != 0 && i + width <= to) {
+      if (codePoint == 0) {
+        // The second half of a wide character is empty too.
+        if (i == 0 || getWidth(i - 1) != 2) gap++;
+      } else if (i + width <= to) {
+        builder.write(' ' * gap);
+        gap = 0;
         builder.writeCharCode(codePoint);
       }
     }

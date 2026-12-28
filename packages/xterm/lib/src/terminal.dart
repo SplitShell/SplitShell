@@ -1,9 +1,11 @@
+import 'dart:io' show Platform;
 import 'dart:math' show max;
 
 import 'package:xterm/src/base/observable.dart';
 import 'package:xterm/src/core/buffer/buffer.dart';
 import 'package:xterm/src/core/buffer/cell_offset.dart';
 import 'package:xterm/src/core/buffer/line.dart';
+import 'package:xterm/src/core/buffer/range.dart';
 import 'package:xterm/src/core/cursor.dart';
 import 'package:xterm/src/core/escape/emitter.dart';
 import 'package:xterm/src/core/escape/handler.dart';
@@ -318,12 +320,23 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   ///
   /// See also:
   /// - [textInput]
+  ///
+  /// SplitShell patch: line breaks are sent as Enter (\r), like other terminals
+  /// do. With \n PowerShell inserts the lines in the wrong order.
   void paste(String text) {
+    text = text.replaceAll('\r\n', '\r').replaceAll('\n', '\r');
     if (_bracketedPasteMode) {
       onOutput?.call(_emitter.bracketedPaste(text));
     } else {
       textInput(text);
     }
+  }
+
+  /// SplitShell patch: text of [range] for the clipboard, with the line breaks
+  /// of the system.
+  String clipboardText(BufferRange range) {
+    final text = buffer.getText(range);
+    return Platform.isWindows ? text.replaceAll('\n', '\r\n') : text;
   }
 
   // Handle a mouse event and return true if it was handled.

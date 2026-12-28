@@ -41,7 +41,7 @@ class TerminalActions extends StatelessWidget {
               return;
             }
 
-            final text = terminal.buffer.getText(selection);
+            final text = terminal.clipboardText(selection);
 
             await Clipboard.setData(ClipboardData(text: text));
 

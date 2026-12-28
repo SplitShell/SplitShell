@@ -151,7 +151,8 @@ class TerminalSession
 	}
 
 	/// Scrive [text] nel prompt senza premere Invio (es. Ctrl+K).
-	void insert(String text) => terminal.paste(text);
+	/// Non passa da [Terminal.paste]: quello trasforma gli a capo in Invio.
+	void insert(String text) => terminal.bracketedPasteMode ? terminal.paste(text) : terminal.textInput(text);
 
 	/// Esegue [lines] (una riga = un comando) quando la shell è pronta, cioè quando:
 	/// - non arriva output da almeno [idle]
@@ -322,7 +323,7 @@ class TerminalSession
 		{
 			final current = controller.selection;
 			if (current == null || _disposed) return;
-			final text = terminal.buffer.getText(current);
+			final text = terminal.clipboardText(current);
 			if (text.isEmpty || text == _lastCopied) return;
 			_lastCopied = text;
 			Clipboard.setData(ClipboardData(text: text));

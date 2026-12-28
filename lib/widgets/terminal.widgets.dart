@@ -94,7 +94,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane>
 		final selection = session.controller.selection;
 		if (selection != null)
 		{
-			final text = session.terminal.buffer.getText(selection);
+			final text = session.terminal.clipboardText(selection);
 			session.controller.clearSelection();
 			await Clipboard.setData(ClipboardData(text: text));
 			return;

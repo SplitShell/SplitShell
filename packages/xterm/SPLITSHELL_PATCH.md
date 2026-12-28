@@ -22,4 +22,11 @@ Test: "rotellina: funziona ancora dopo un cambio di scala dello schermo" in `tes
 
 Test: `test/selection_test.dart`.
 
+**Copia e incolla** (`core/buffer/buffer.dart`, `core/buffer/line.dart`, `terminal.dart`, `ui/shortcut/actions.dart`):
+- le celle saltate dal cursore si copiano come spazi (prima sparivano);
+- niente spazi inutili a fine riga; le righe andate a capo restano unite;
+- negli appunti gli a capo sono quelli del sistema, incollando diventano Invio.
+
+Test: `test/clipboard_test.dart`.
+
 Cartelle `bin/`, `example/`, `media/`, `script/`, `test/` e dipendenze di sviluppo rimosse.
