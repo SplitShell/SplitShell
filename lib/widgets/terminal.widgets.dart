@@ -5,6 +5,7 @@ import 'package:xterm/xterm.dart';
 
 import 'package:splitshell/controllers/settings.controllers.dart';
 import 'package:splitshell/models/terminal_session.models.dart';
+import 'package:splitshell/services/alt_code.services.dart';
 import 'package:splitshell/services/utils.services.dart';
 import 'package:splitshell/theme/app.theme.dart';
 import 'package:splitshell/theme/metrics.theme.dart';
@@ -33,6 +34,7 @@ class TerminalPane extends ConsumerStatefulWidget
 class _TerminalPaneState extends ConsumerState<TerminalPane>
 {
 	final _view = GlobalKey<TerminalViewState>();
+	final _altCode = AltCodeComposer();
 
 	/// Su Linux i terminali incollano con Ctrl+Shift+V: vale insieme a Ctrl+V.
 	static final _shortcuts = {
@@ -49,6 +51,15 @@ class _TerminalPaneState extends ConsumerState<TerminalPane>
 		final render = _view.currentState?.renderTerminal;
 		if (render == null) return;
 		session.wheel.pointerCell = render.getCellOffset(render.globalToLocal(event.position));
+	}
+
+	/// Prima i codici ALT di Windows (es. ALT+126 = `~`), poi le scorciatoie dell'app.
+	KeyEventResult _onKey(FocusNode node, KeyEvent event)
+	{
+		final text = Utils.isWindows ? _altCode.handle(event) : null;
+		if (text == null) return widget.onKeyEvent?.call(node, event) ?? KeyEventResult.ignored;
+		if (text.isNotEmpty) session.terminal.textInput(text);
+		return KeyEventResult.handled;
 	}
 
 	@override
@@ -71,7 +82,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane>
 				// Desktop: legge i caratteri direttamente dai tasti (il canale di input testo non riceve le lettere).
 				hardwareKeyboardOnly: true,
 				shortcuts: _shortcuts,
-				onKeyEvent: widget.onKeyEvent,
+				onKeyEvent: _onKey,
 				onSecondaryTapDown: _onSecondaryTap,
 			),
 		);
