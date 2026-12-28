@@ -1,14 +1,23 @@
 # Changelog
 
-<a name="1.5.0"></a>
-## 1.5.0 (2026-12-27)
+<a name="1.5.1"></a>
+## 1.5.1 (2026-12-28)
+
+### Changed
+
+- ⚡ Improved performance [[45fae7d](https://github.com/SplitShell/SplitShell/commit/45fae7d808e2f1a5773aa3518960282f23970c91)]
 
 ### Fixed
 
+- 🐛 Fixed truncated PowerShell tables [[c76e6dc](https://github.com/SplitShell/SplitShell/commit/c76e6dc8aa781c63814b4440c6fcf0fcf7998ee6)]
+- 🐛 Fixed weird behavior on copy/paste [[bfaea9f](https://github.com/SplitShell/SplitShell/commit/bfaea9f91ec4dede34fe8266938ef3b2fbc3a30d)]
+- 🐛 Fixed selection rendering [[7b29d70](https://github.com/SplitShell/SplitShell/commit/7b29d704b2af818610be482a739a8b95083db4b1)]
+- 🐛 Fixed Alt-Codes usage [[016a482](https://github.com/SplitShell/SplitShell/commit/016a48299fe2c38cbd5636c64864a2ada3b06e8e)]
 - 🐛 Fixed Bug on linux application quit [[d65b29a](https://github.com/SplitShell/SplitShell/commit/d65b29a9edc5e2546b10399138f63cfe3ceafa3d)]
 
 ### Miscellaneous
 
+-  Merge branch &#x27;master&#x27; into merge [[d6c4e35](https://github.com/SplitShell/SplitShell/commit/d6c4e35e54003f63da388ed33a075edd18a247d9)]
 - 🚧 Wip Linux version [[7a00a1d](https://github.com/SplitShell/SplitShell/commit/7a00a1d9d1139e53db1ac476ca601c605432c736)]
 
 
