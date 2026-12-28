@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:meta/meta.dart';
 import 'package:xterm/src/base/disposable.dart';
+import 'package:xterm/src/core/buffer/buffer.dart';
 import 'package:xterm/src/core/buffer/cell_offset.dart';
 import 'package:xterm/src/core/buffer/line.dart';
 import 'package:xterm/src/core/buffer/range.dart';
@@ -48,6 +49,18 @@ class TerminalController with ChangeNotifier {
     }
 
     return _createRange(base.offset, extent.offset);
+  }
+
+  /// SplitShell patch: whether the selection belongs to [buffer]. It doesn't when
+  /// the terminal switched between the main and the alternate buffer.
+  bool isSelectionIn(Buffer buffer) {
+    final selection = this.selection;
+    if (selection == null) return false;
+    final lines = buffer.lines;
+    return selection.begin.y < lines.length &&
+        selection.end.y < lines.length &&
+        identical(lines[selection.begin.y], _selectionBase!.line) &&
+        identical(lines[selection.end.y], _selectionExtent!.line);
   }
 
   /// Set selection on the terminal from [base] to [extent]. This method takes

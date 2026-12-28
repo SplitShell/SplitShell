@@ -1,9 +1,10 @@
-import 'dart:math' show max;
+import 'dart:math' show max, min;
 import 'dart:ui';
 
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:xterm/src/core/buffer/cell_offset.dart';
+import 'package:xterm/src/core/buffer/line.dart';
 import 'package:xterm/src/core/buffer/range.dart';
 import 'package:xterm/src/core/buffer/segment.dart';
 import 'package:xterm/src/core/mouse/button.dart';
@@ -53,6 +54,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   Terminal _terminal;
   set terminal(Terminal terminal) {
     if (_terminal == terminal) return;
+    endSelection();
     if (attached) _terminal.removeListener(_onTerminalChange);
     _terminal = terminal;
     if (attached) _terminal.addListener(_onTerminalChange);
@@ -157,6 +159,9 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     _stickToBottom = _scrollOffset >= _maxScrollExtent;
     markNeedsLayout();
     _notifyEditableRect();
+    // The text moved under a still mouse: the selection has to follow it.
+    final pointer = _dragPointer;
+    if (pointer != null) updateSelection(pointer);
   }
 
   void _onFocusChange() {
@@ -164,6 +169,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   }
 
   void _onTerminalChange() {
+    _dropForeignSelection();
     markNeedsLayout();
     _notifyEditableRect();
   }
@@ -178,6 +184,8 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
+    // The buffer may have changed while the terminal was not on screen.
+    _dropForeignSelection();
     _offset.addListener(_onScroll);
     _terminal.addListener(_onTerminalChange);
     _controller.addListener(_onControllerUpdate);
@@ -187,6 +195,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   @override
   void detach() {
     super.detach();
+    endSelection();
     _offset.removeListener(_onScroll);
     _terminal.removeListener(_onTerminalChange);
     _controller.removeListener(_onControllerUpdate);
@@ -277,6 +286,74 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     }
   }
 
+  /// SplitShell patch: cell where the current drag started. It is anchored to
+  /// the text, so it stays there when the terminal scrolls or gets new output.
+  CellAnchor? _dragStart;
+
+  /// Last position of the mouse during a drag.
+  Offset? _dragPointer;
+
+  /// Starts a selection from the cell at [position].
+  void startSelection(Offset position) {
+    endSelection();
+    _dragStart = _terminal.buffer.createAnchorFromOffset(
+      getCellOffset(position),
+    );
+    updateSelection(position);
+  }
+
+  /// Extends the selection started by [startSelection] to the cell at
+  /// [position]. Both the first and the last cell are included.
+  void updateSelection(Offset position) {
+    if (_dragStart == null) return;
+    _dragPointer = position;
+    final lines = _terminal.buffer.lines;
+    var start = _dragStart!;
+    // The starting text is gone (e.g. dropped from the history, or the program
+    // switched buffer): start again from here.
+    if (!start.attached ||
+        start.y >= lines.length ||
+        !identical(lines[start.y], start.line)) {
+      start.dispose();
+      start = _terminal.buffer.createAnchorFromOffset(getCellOffset(position));
+      _dragStart = start;
+    }
+    _selectCells(start.offset, getCellOffset(position));
+  }
+
+  /// Ends the drag. The selection stays.
+  void endSelection() {
+    _dragStart?.dispose();
+    _dragStart = null;
+    _dragPointer = null;
+  }
+
+  /// Selects from [a] to [b], in any order, both included.
+  void _selectCells(CellOffset a, CellOffset b) {
+    final begin = b.isBefore(a) ? b : a;
+    final end = b.isBefore(a) ? a : b;
+    final lines = _terminal.buffer.lines;
+
+    // Wide characters take two cells: never select only half of them.
+    var beginX = begin.x;
+    if (beginX > 0 && lines[begin.y].getWidth(beginX - 1) == 2) beginX--;
+    final endX = end.x + (lines[end.y].getWidth(end.x) == 2 ? 2 : 1);
+
+    _controller.setSelection(
+      _terminal.buffer.createAnchor(beginX, begin.y),
+      _terminal.buffer.createAnchor(min(endX, _terminal.viewWidth), end.y),
+    );
+  }
+
+  /// A selection made in the other buffer (main / alternate) would be painted
+  /// over unrelated text.
+  void _dropForeignSelection() {
+    if (_controller.selection != null &&
+        !_controller.isSelectionIn(_terminal.buffer)) {
+      _controller.clearSelection();
+    }
+  }
+
   /// Selects characters in the terminal that starts from [from] to [to]. At
   /// least one cell is selected even if [from] and [to] are same.
   void selectCharacters(Offset from, [Offset? to]) {
@@ -287,14 +364,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
         _terminal.buffer.createAnchorFromOffset(fromPosition),
       );
     } else {
-      var toPosition = getCellOffset(to);
-      if (toPosition.x >= fromPosition.x) {
-        toPosition = CellOffset(toPosition.x + 1, toPosition.y);
-      }
-      _controller.setSelection(
-        _terminal.buffer.createAnchorFromOffset(fromPosition),
-        _terminal.buffer.createAnchorFromOffset(toPosition),
-      );
+      _selectCells(fromPosition, getCellOffset(to));
     }
   }
 

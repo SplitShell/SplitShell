@@ -38,7 +38,10 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
   @pragma('vm:prefer-inline')
   void _adoptChild(int index, T child) {
     final cyclicIndex = _getCyclicIndex(index);
-    _array[cyclicIndex]?._detach();
+    // SplitShell patch: `lines[i] = lines[i + n]` leaves the moved item also in
+    // its old slot. Overwriting that slot must not detach it from its new one.
+    final old = _array[cyclicIndex];
+    if (old != null && old._isAt(this, index)) old._detach();
     _array[cyclicIndex] = child.._attach(this, index);
   }
 
@@ -131,6 +134,8 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
   /// Adds [value] to the end of the list. May cause the first element to be
   /// trimmed if the list is full.
   void push(T value) {
+    // SplitShell patch: when full, the slot of the new item is the first one.
+    if (_length == _array.length) _dropChild(0);
     _adoptChild(_length, value);
 
     if (_length == _array.length) {
@@ -220,11 +225,15 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
   /// Removes [count] elements starting at [index], shifting all elements after
   /// [index] to the left.
   ///
-  /// This method is cheap since it does not actually modify the list, but
-  /// instead just adjusts the start index and length.
+  /// SplitShell patch: the original didn't release the removed elements nor
+  /// update [_absoluteStartIndex], so the remaining ones reported a wrong index.
   void trimStart(int count) {
     if (count > _length) count = _length;
+    for (var i = 0; i < count; i++) {
+      _dropChild(i);
+    }
     _startIndex += count;
+    _absoluteStartIndex += count;
     _startIndex %= _array.length;
     _length -= count;
   }
@@ -240,16 +249,15 @@ class IndexAwareCircularBuffer<T extends IndexedItem> {
       copyStart = replacement.length - maxLength;
     }
 
-    for (var i = 0; i < copyStart; i++) {
-      _dropChild(i);
-    }
+    // SplitShell patch: this was done after copying, which rotated the list
+    // whenever [_startIndex] was not 0.
+    _startIndex = 0;
 
     final copyLength = replacement.length - copyStart;
     for (var i = 0; i < copyLength; i++) {
       _adoptChild(i, replacement[copyStart + i]);
     }
 
-    _startIndex = 0;
     _length = copyLength;
   }
 
@@ -298,6 +306,12 @@ mixin IndexedItem {
   void _attach(IndexAwareCircularBuffer owner, int index) {
     _owner = owner;
     _absoluteIndex = owner._absoluteStartIndex + index;
+  }
+
+  /// Whether this item is stored in [owner] at [index].
+  bool _isAt(IndexAwareCircularBuffer owner, int index) {
+    return _owner == owner &&
+        _absoluteIndex == owner._absoluteStartIndex + index;
   }
 
   /// Marks this item as detached from a buffer. This is called after the item

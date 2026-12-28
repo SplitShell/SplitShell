@@ -55,8 +55,6 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
   RenderTerminal get renderTerminal => terminalView.renderTerminal;
 
-  DragStartDetails? _lastDragStartDetails;
-
   LongPressStartDetails? _lastLongPressStartDetails;
 
   @override
@@ -75,6 +73,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       // onLongPressUp: onLongPressUp,
       onDragStart: onDragStart,
       onDragUpdate: onDragUpdate,
+      onDragEnd: onDragEnd,
       onDoubleTapDown: onDoubleTapDown,
     );
   }
@@ -175,17 +174,17 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   // void onLongPressUp() {}
 
   void onDragStart(DragStartDetails details) {
-    _lastDragStartDetails = details;
-
-    details.kind == PointerDeviceKind.mouse
-        ? renderTerminal.selectCharacters(details.localPosition)
-        : renderTerminal.selectWord(details.localPosition);
+    // SplitShell patch: the start is a cell, not a pixel position (see
+    // [RenderTerminal.startSelection]).
+    renderTerminal.startSelection(details.localPosition);
   }
 
   void onDragUpdate(DragUpdateDetails details) {
-    renderTerminal.selectCharacters(
-      _lastDragStartDetails!.localPosition,
-      details.localPosition,
-    );
+    renderTerminal.updateSelection(details.localPosition);
+  }
+
+  void onDragEnd() {
+    // The drag can be cancelled because the terminal is being removed.
+    if (mounted) renderTerminal.endSelection();
   }
 }
