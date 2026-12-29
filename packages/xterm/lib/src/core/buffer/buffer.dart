@@ -271,6 +271,9 @@ class Buffer {
 
   void lineFeed() {
     index();
+    // SplitShell patch: after a real line break the line is not a continuation,
+    // even if the text that was there before was.
+    currentLine.isWrapped = false;
     if (terminal.lineFeedMode) {
       setCursorX(0);
     }
@@ -601,7 +604,15 @@ class Buffer {
       if (segment.end == null || segment.end! >= viewWidth) {
         final next = segment.line + 1;
         final continues = next < height && lines[next].isWrapped;
-        if (!continues) text = text.trimRight();
+        if (!continues) {
+          text = text.trimRight();
+        } else if (text.endsWith('  ')) {
+          // Rows filled with spaces by the program: ConPTY sends them without
+          // a line break, so they look like a single wrapped line.
+          result.write(text.trimRight());
+          result.write("\n");
+          text = '';
+        }
       }
     }
 

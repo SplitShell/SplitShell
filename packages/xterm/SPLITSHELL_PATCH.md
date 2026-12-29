@@ -25,7 +25,9 @@ Test: `test/selection_test.dart`.
 **Copia e incolla** (`core/buffer/buffer.dart`, `core/buffer/line.dart`, `terminal.dart`, `ui/shortcut/actions.dart`):
 - le celle saltate dal cursore si copiano come spazi (prima sparivano);
 - niente spazi inutili a fine riga; le righe andate a capo restano unite;
-- negli appunti gli a capo sono quelli del sistema, incollando diventano Invio.
+- negli appunti gli a capo sono quelli del sistema, incollando diventano Invio;
+- le righe riempite di spazi dal programma restano separate: ConPTY le manda senza a capo e sembravano una riga sola;
+- dopo un vero a capo la riga non risulta più la continuazione della precedente.
 
 Test: `test/clipboard_test.dart`.
 

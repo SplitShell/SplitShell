@@ -30,6 +30,20 @@ void main()
 		expect(open('$long\x1b[K').buffer.getText(rows(0, 1)), long);
 	});
 
+	test('copia: le righe riempite di spazi fino al bordo restano separate', ()
+	{
+		// ConPTY manda le righe piene una dopo l'altra, senza a capo.
+		final rowsOfSpaces = ['CREATE one;', 'ALTER two;', 'GRANT three;'].map((row) => row.padRight(20)).join();
+		expect(open(rowsOfSpaces).buffer.getText(rows(0, 2)), 'CREATE one;\nALTER two;\nGRANT three;');
+	});
+
+	test('copia: righe riscritte sopra un testo andato a capo', ()
+	{
+		final terminal = open('x' * 60);
+		terminal.write('\x1b[Hone\x1b[K\r\ntwo\x1b[K\r\nthree\x1b[K');
+		expect(terminal.buffer.getText(rows(0, 2)), 'one\ntwo\nthree');
+	});
+
 	test('copia: i caratteri larghi non aggiungono spazi', ()
 	{
 		expect(open('a世界b').buffer.getText(rows(0, 0)), 'a世界b');
