@@ -168,7 +168,8 @@ void main()
 		session.terminal.write('\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1003h\x1b[?1006h');
 		await tester.pump();
 		await wheel(-3.5);
-		expect(sent.join(), '\x1b[<64;5;7M');
+		// Prima il passaggio del mouse sulla cella (35), poi un solo evento della rotellina.
+		expect(sent.join(), '\x1b[<35;5;7M\x1b[<64;5;7M');
 		sent.clear();
 		await wheel(6.5);
 		expect(sent.join(), startsWith('\x1b[<65;5;7M'));

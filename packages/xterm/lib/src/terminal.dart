@@ -16,6 +16,7 @@ import 'package:xterm/src/core/mouse/button.dart';
 import 'package:xterm/src/core/mouse/button_state.dart';
 import 'package:xterm/src/core/mouse/handler.dart';
 import 'package:xterm/src/core/mouse/mode.dart';
+import 'package:xterm/src/core/mouse/reporter.dart';
 import 'package:xterm/src/core/platform.dart';
 import 'package:xterm/src/core/state.dart';
 import 'package:xterm/src/core/tabs.dart';
@@ -337,6 +338,18 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   String clipboardText(BufferRange range) {
     final text = buffer.getText(range);
     return Platform.isWindows ? text.replaceAll('\n', '\r\n') : text;
+  }
+
+  /// SplitShell patch: tells the program that the mouse moved to [position],
+  /// if it asked for it. [button] is the button held down, if any.
+  bool mouseMotion(TerminalMouseButton? button, CellOffset position) {
+    final wanted = mouseMode == MouseMode.upDownScrollMove ||
+        (button != null && mouseMode == MouseMode.upDownScrollDrag);
+    if (!wanted) return false;
+    onOutput?.call(
+      MouseReporter.reportMotion(button, position, mouseReportMode),
+    );
+    return true;
   }
 
   // Handle a mouse event and return true if it was handled.

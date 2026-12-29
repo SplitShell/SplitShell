@@ -380,8 +380,15 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     TerminalMouseButtonState buttonState,
     Offset offset,
   ) {
-    final position = getCellOffset(offset);
-    return _terminal.mouseInput(button, buttonState, position);
+    return _terminal.mouseInput(button, buttonState, getScreenCell(offset));
+  }
+
+  /// SplitShell patch: like [getCellOffset], but the row is counted from the top
+  /// of the screen and not of the history, as programs expect.
+  CellOffset getScreenCell(Offset offset) {
+    final cell = getCellOffset(offset);
+    final row = cell.y - _terminal.buffer.scrollBack;
+    return CellOffset(cell.x, row.clamp(0, _terminal.viewHeight - 1));
   }
 
   void _notifyEditableRect() {

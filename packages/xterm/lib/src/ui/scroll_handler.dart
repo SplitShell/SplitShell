@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:xterm/core.dart';
 import 'package:xterm/src/ui/infinite_scroll_view.dart';
@@ -111,6 +113,38 @@ class _TerminalScrollGestureHandlerState
     lastLineOffset = currentLineOffset;
   }
 
+  /// SplitShell patch: horizontal scrolling not sent yet, in pixels.
+  var _horizontalPixels = 0.0;
+
+  /// SplitShell patch: a horizontal wheel, or Shift + wheel, is sent to the
+  /// programs that read the mouse as wheel left / right.
+  void _onPointerSignal(PointerSignalEvent event) {
+    if (event is! PointerScrollEvent) return;
+    if (!widget.terminal.mouseMode.reportScroll) return;
+    final delta = event.scrollDelta;
+    final shift = HardwareKeyboard.instance.isShiftPressed;
+    final pixels = delta.dx != 0 ? delta.dx : (shift ? delta.dy : 0.0);
+    if (pixels == 0) return;
+
+    // The first to register wins: the vertical scroll ignores this event.
+    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      if (pixels.sign != _horizontalPixels.sign) _horizontalPixels = 0;
+      _horizontalPixels += pixels;
+      final steps = _horizontalPixels ~/ widget.getLineHeight();
+      _horizontalPixels -= steps * widget.getLineHeight();
+      final position = widget.getCellOffset(event.localPosition);
+      for (var i = 0; i < steps.abs(); i++) {
+        widget.terminal.mouseInput(
+          steps < 0
+              ? TerminalMouseButton.wheelLeft
+              : TerminalMouseButton.wheelRight,
+          TerminalMouseButtonState.down,
+          position,
+        );
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!isAltBuffer) {
@@ -126,7 +160,10 @@ class _TerminalScrollGestureHandlerState
       },
       child: InfiniteScrollView(
         onScroll: _onScroll,
-        child: widget.child,
+        child: Listener(
+          onPointerSignal: _onPointerSignal,
+          child: widget.child,
+        ),
       ),
     );
   }

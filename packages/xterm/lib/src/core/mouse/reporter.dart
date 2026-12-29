@@ -4,6 +4,32 @@ import 'package:xterm/src/core/mouse/button.dart';
 import 'package:xterm/src/core/mouse/button_state.dart';
 
 abstract class MouseReporter {
+  /// SplitShell patch: reports the mouse moving to [position], with [button]
+  /// held down or with no button at all.
+  static String reportMotion(
+    TerminalMouseButton? button,
+    CellOffset position,
+    MouseReportMode reportMode,
+  ) {
+    // 3 = no button, 32 = motion.
+    final code = (button?.id ?? 3) + 32;
+    final x = position.x + 1;
+    final y = position.y + 1;
+    String char(int value, int max) =>
+        value > max ? '\x00' : String.fromCharCode(32 + value);
+
+    switch (reportMode) {
+      case MouseReportMode.normal:
+        return "\x1b[M${char(code, 223)}${char(x, 223)}${char(y, 223)}";
+      case MouseReportMode.utf:
+        return "\x1b[M${char(code, 2015)}${char(x, 2015)}${char(y, 2015)}";
+      case MouseReportMode.sgr:
+        return "\x1b[<$code;$x;${y}M";
+      case MouseReportMode.urxvt:
+        return "\x1b[${code + 32};$x;${y}M";
+    }
+  }
+
   static String report(
     TerminalMouseButton button,
     TerminalMouseButtonState state,
@@ -32,7 +58,7 @@ abstract class MouseReporter {
         final row = (reportMode == MouseReportMode.normal && y > 223) ||
                 (reportMode == MouseReportMode.utf && y > 2015)
             ? '\x00'
-            : String.fromCharCode(32 + y + 1);
+            : String.fromCharCode(32 + y);
         return "\x1b[M$btn$col$row";
       case MouseReportMode.sgr:
         final buttonID = button.id;

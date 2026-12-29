@@ -121,6 +121,8 @@ SplitShell is a terminal workspace for people who juggle many shells at once.
 | `Ctrl+Shift+W` | Close pane |
 | `Alt+arrows` | Move between panes |
 | `Ctrl+Shift+C` / `Ctrl+V` | Copy / paste (right click works too) |
+| `Shift` + drag | Select text inside programs that use the mouse (e.g. Claude Code, vim) |
+| `Shift` + wheel | Scroll sideways inside programs that support it |
 
 ## Saved command syntax
 

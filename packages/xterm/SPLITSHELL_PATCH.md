@@ -31,6 +31,14 @@ Test: `test/selection_test.dart`.
 
 Test: `test/clipboard_test.dart`.
 
+**Mouse nei programmi** (`ui/gesture/gesture_handler.dart`, `ui/scroll_handler.dart`, `ui/render.dart`, `core/mouse/reporter.dart`, `terminal.dart`):
+- ai programmi che li chiedono arrivano anche passaggio del mouse e trascinamento (prima solo clic e rotellina);
+- Shift + rotellina e rotellina orizzontale arrivano come rotellina sinistra/destra;
+- con Shift premuto clic e trascinamento restano al terminale (selezione);
+- la riga inviata parte dall'alto dello schermo e non dello storico; nel formato vecchio era spostata di uno.
+
+Test: `test/mouse_test.dart`.
+
 **Memoria** (`core/buffer/line.dart`, `core/buffer/buffer.dart`, `ui/paragraph_cache.dart`, `ui/painter.dart`, `ui/render.dart`):
 - le righe occupano solo le celle scritte e, uscite dallo schermo, vengono compattate
   (1-4 byte per carattere, colori una volta per tratto invece di 16 byte per cella);

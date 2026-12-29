@@ -31,7 +31,9 @@ class TerminalSession
 
 	final wheel = WheelMouseHandler();
 	late final Terminal terminal = _PaneTerminal(maxLines: 10000, mouseHandler: wheel);
-	final controller = TerminalController();
+
+	/// I programmi che leggono il mouse ricevono anche movimenti e trascinamenti (con Shift si seleziona).
+	final controller = TerminalController(pointerInputs: const PointerInputs.all());
 	final focusNode = FocusNode();
 
 	/// Cartella corrente come la scrive la shell (es. `~/progetti`), solo da mostrare.
