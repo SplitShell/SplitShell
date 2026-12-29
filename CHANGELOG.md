@@ -1,5 +1,17 @@
 # Changelog
 
+<a name="1.5.2"></a>
+## 1.5.2 (2026-12-29)
+
+### Added
+
+- ✨ Mouse hover, drag and horizontal scroll now reach terminal programs [[b19c54b](https://github.com/SplitShell/SplitShell/commit/b19c54b1ec713911204f14277ce4d220d3c5635d)]
+
+### Fixed
+
+- 🐛 Fixed copied lines being joined together [[6402f7b](https://github.com/SplitShell/SplitShell/commit/6402f7b5743cf143c85cdda8a366dd5c51a963c1)]
+
+
 <a name="1.5.1"></a>
 ## 1.5.1 (2026-12-28)
 
