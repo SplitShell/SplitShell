@@ -45,6 +45,9 @@ class SessionsController extends Notifier<SessionsState>
 	Timer? _prefixTimer;
 	bool _prefixActive = false;
 
+	/// Tasto premuto dopo il prefisso e non ancora rilasciato: le sue ripetizioni non vanno alla shell.
+	LogicalKeyboardKey? _heldKey;
+
 	/// Dimensione dell'area dei pannelli in pixel (aggiornata dalla UI).
 	Size _viewport = const Size(16, 9);
 
@@ -500,6 +503,8 @@ class SessionsController extends Notifier<SessionsState>
 	///   (per ricordarlo come ultimo comando del pannello [paneId]).
 	KeyEventResult handleKey(KeyEvent event, {String? paneId})
 	{
+		if (event is KeyRepeatEvent && event.logicalKey == _heldKey) return KeyEventResult.handled;
+		if (event is KeyDownEvent || event.logicalKey == _heldKey) _heldKey = null;
 		if (event is KeyUpEvent) return KeyEventResult.ignored;
 
 		final keyboard = HardwareKeyboard.instance;
@@ -546,6 +551,7 @@ class SessionsController extends Notifier<SessionsState>
 		if (_isModifier(key)) return KeyEventResult.ignored;
 		if (event is! KeyDownEvent) return KeyEventResult.handled;
 		_setPrefix(false);
+		_heldKey = key;
 
 		if (ctrl && key == LogicalKeyboardKey.keyB)
 		{
@@ -780,13 +786,18 @@ class SessionsController extends Notifier<SessionsState>
 			key == LogicalKeyboardKey.metaLeft || key == LogicalKeyboardKey.metaRight;
 	}
 
-	/// Dà il focus da tastiera al terminale dopo il frame (quando il widget esiste).
+	/// Dà il focus da tastiera al terminale: subito se è già sullo schermo, così il primo carattere
+	/// non va perso o nel pannello di prima. Si ripete dopo il frame perché il widget può essere
+	/// nuovo o cambiare posto nell'albero (es. dopo una divisione).
+	/// Un prefisso in attesa si annulla: il prossimo tasto è per il terminale.
 	void _requestFocus(String? id)
 	{
 		if (id == null) return;
-		SchedulerBinding.instance.addPostFrameCallback((_)
-		{
-			_terminals[id]?.focusNode.requestFocus();
-		});
+		_setPrefix(false);
+
+		void focus() => _terminals[id]?.focusNode.requestFocus();
+		if (_terminals[id]?.focusNode.context?.mounted ?? false) focus();
+		SchedulerBinding.instance.addPostFrameCallback((_) => focus());
+		SchedulerBinding.instance.ensureVisualUpdate();
 	}
 }
