@@ -1,5 +1,13 @@
 # Changelog
 
+<a name="1.5.3"></a>
+## 1.5.3 (2026-12-30)
+
+### Fixed
+
+- 🐛 Fixed first character lost when focusing a pane [[2049b77](https://github.com/SplitShell/SplitShell/commit/2049b771535cf2471156067a18a6eff0d0c9b083)]
+
+
 <a name="1.5.2"></a>
 ## 1.5.2 (2026-12-29)
 
